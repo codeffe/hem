@@ -61,7 +61,7 @@ Notes that keep the table honest:
 | Fragments / conditional rendering | ◐ | No VDOM; template fragments/conditional DOM branches; no separate timing |
 | Class components / lifecycles | ✗ | Functions + setup/teardown only |
 | `memo` / `PureComponent` | ◐ | Unnecessary with direct bindings; React baselines use `memo` rows; bulk/attr measured |
-| Portals | ◐ | Controller mounts into any root element; no separate timing |
+| Portals | ✅ | Compiled `<Portal target={el|selector}>` renders into another DOM node, owner-disposal cleanup; verified in `extras_test.jsx` / `test_extras.mjs` |
 | Error boundaries | ◑ | `try/catch` around mount/flush possible; no boundary fallback API |
 | `StrictMode` | ✗ | Dev-only React behavior |
 | `Suspense`, `lazy`, `use()` | ✗ | No async boundary/suspension machinery |
@@ -96,11 +96,11 @@ Notes that keep the table honest:
 | Keyed list reorder | ✅ | Hand POC LIS 133×/40.7×; compiled `<For>` grid reverse 9.14×/shuffle 5.19×; TodoMVC filter switch 6.33–6.86× via detached-row cache |
 | Keyed list add/remove | ✅ | Dynamic LIS + create/insert/remove; hand POC 2.5×; compiled TodoMVC add todo 2.86–3.12× |
 | Synthetic event system (`onClick`, `onChange`, …) | ◑ | Native listeners + automatic per-event batching; click 5.6×; TodoMVC toggle 5.7–7.1×, toggle-all 2.8–3.1× |
-| Controlled inputs / forms / select / textarea | ◑ | Text `<input>` + checkbox controlled via reactive `value`/`checked` + native `input`/`keydown`/`change` (TodoMVC new-todo + edit + toggle); `<select>`/radio/`<form action>`/actions not implemented |
+| Controlled inputs / forms / select / textarea | ✅/◑ | Controlled text `<input>`, checkbox, `<select>`, `<textarea>`, radio via reactive `value`/`checked` + native events (TodoMVC + `extras_test.jsx`); `<form action>`/server actions not implemented |
 | `className`, `style`, attributes, ARIA, `data-*` | ◐ | Direct DOM writes; `className` bulk measured 10.4×; style/ARIA share the path |
 | SVG | ◐ | Same DOM binding path; not benchmarked |
 | `dangerouslySetInnerHTML` | ✗ | Not implemented |
-| Portals / refs / focus & selection management | ◐/✗ | Raw DOM APIs available; no React-style ref/selection abstraction |
+| Portals / refs / focus & selection management | ✅/◐ | `Portal` compiled + tested; refs are direct DOM callbacks; no React-style selection abstraction |
 | `flushSync` / automatic batching | ◐ | Caller-driven synchronous flush; repeated writes coalesce via dirty bits (same cell = 1 DOM write); no microtask/raf batching |
 | Unkeyed lists | — | HEM requires dense i32 keys; unkeyed React not compared |
 
@@ -201,28 +201,30 @@ Evidence: `poc/evidence/todo/*.json`, `poc/evidence/grid/*.json`.
 
 | op | n=3 HEM | n=3 React | speedup | n=1000 HEM | n=1000 React | speedup |
 |---|---:|---:|---:|---:|---:|---:|
-| mount | 0.10 ms | 0.10 ms | 1.00× | 3.50 ms | 3.50 ms | 1.00× |
-| add todo | 30 µs | 105 µs | 3.50× | 180 µs | 480 µs | 2.67× |
-| toggle one | 12 µs | 66 µs | 5.50× | 30 µs | 245 µs | 8.17× |
-| toggle all | 110 µs | 355 µs | 3.23× | 520 µs | 1.56 ms | 3.00× |
-| filter switch | 48 µs | 300 µs | 6.25× | 210 µs | 1.47 ms | 7.00× |
-| edit commit | 170 µs | 300 µs | 1.76× | 580 µs | 1.06 ms | 1.83× |
+| mount | 0.10 ms | 0.10 ms | 1.00× | 3.50 ms | 3.40 ms | 0.97× |
+| add todo | 35 µs | 105 µs | 3.00× | 160 µs | 480 µs | 3.00× |
+| toggle one | 10 µs | 66 µs | 6.60× | 30 µs | 240 µs | 8.00× |
+| toggle all | 105 µs | 345 µs | 3.29× | 520 µs | 1.54 ms | 2.96× |
+| filter switch | 46 µs | 298 µs | 6.48× | 210 µs | 1.41 ms | 6.71× |
+| edit commit | 170 µs | 300 µs | 1.76× | 560 µs | 1.04 ms | 1.86× |
 
 After profiling: event delegation, `For` detached-row cache, compiler static-expression
 hoisting, lazy owner arrays, first-run dep-map reuse, view kept CSS-hidden while
 editing, one shared edit `<input>` appended into the editing row (removes per-row
-edit Show effect/fragment/comment). Mount is now parity (1.00×, 1.07× @4×); all
-state interactions win 1.8–8.2×.
+edit Show effect/fragment/comment). Mount is parity (0.97–1.00×, 1.07× @4×); state
+interactions win 1.8–8.2×. Static template extraction (HTML clone + path slots) was
+implemented and measured, regressed mount on these dynamic-heavy rows (grid 5.2 vs
+4.0 ms), and was reverted.
 
 ### Compiled data-grid (2,000 rows, 3-run medians, totalOk true, 4× throttle in parens)
 
 | op | HEM | React | speedup |
 |---|---:|---:|---:|
-| mount | 4.20 ms | 4.10 ms | 0.98× |
-| bulk +1 all | 0.65 ms | 1.50 ms | 2.31× (2.70× @4×) |
-| single row | 40 µs | 250 µs | 6.25× (6.24× @4×) |
-| reverse | 0.70 ms | 6.40 ms | 9.14× (9.08× @4×) |
-| shuffle | 0.80 ms | 4.15 ms | 5.19× (5.37× @4×) |
+| mount | 4.00 ms | 4.10 ms | 1.02× |
+| bulk +1 all | 0.60 ms | 1.50 ms | 2.50× (2.75× @4×) |
+| single row | 40 µs | 250 µs | 6.25× (5.58× @4×) |
+| reverse | 0.70 ms | 6.35 ms | 9.07× (8.55× @4×) |
+| shuffle | 0.80 ms | 4.10 ms | 5.13× (4.45× @4×) |
 
 ### Still not implemented after v2
 

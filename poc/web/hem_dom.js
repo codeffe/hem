@@ -169,6 +169,19 @@ function setReactiveProp(el, rawName, getter) {
   createBinding(getter, (v) => applyAttr(el, name, v));
 }
 
+export function applyProps(el, props) {
+  for (const rawName in props) {
+    const value = props[rawName];
+    if (rawName === 'children' || value === undefined) continue;
+    // Functions in non-event props are reactive getters (compiler wraps them).
+    if (typeof value === 'function' && !isEventProp(rawName) && rawName !== 'ref') {
+      setReactiveProp(el, rawName, value);
+    } else {
+      setStaticProp(el, rawName, value);
+    }
+  }
+}
+
 // --- children ---
 function materialize(child) {
   if (child == null || child === false || child === true) return null;
@@ -350,21 +363,32 @@ export function h(tag, props, ...children) {
   }
   if (typeof tag !== 'string') throw new Error('hem: bad tag');
   const el = document.createElement(tag);
-  if (props) {
-    for (const rawName in props) {
-      const value = props[rawName];
-      if (rawName === 'children') continue;
-      if (value === undefined) continue;
-      // Functions in non-event props are reactive getters (compiler wraps them).
-      if (typeof value === 'function' && !isEventProp(rawName) && rawName !== 'ref') {
-        setReactiveProp(el, rawName, value);
-      } else {
-        setStaticProp(el, rawName, value);
-      }
-    }
-  }
   appendChild(el, children);
+  if (props) applyProps(el, props);
   return el;
+}
+
+// Portal: render children into another DOM node; returns an anchor in place.
+// Compiler defers children into a thunk so they build under the provider owner.
+export function Portal(props, ...children) {
+  const target = typeof props.target === 'string' ? document.querySelector(props.target) : props.target;
+  if (!target) throw new Error('hem: Portal target not found');
+  const anchor = document.createComment('/hem-portal');
+  const first = children[0];
+  const raw = typeof first === 'function' ? first() : children;
+  const list = Array.isArray(raw) ? raw : [raw];
+  const nodes = [];
+  for (let i = 0; i < list.length; i++) {
+    const n = materialize(list[i]);
+    if (n) nodes.push(n);
+  }
+  for (let i = 0; i < nodes.length; i++) target.appendChild(nodes[i]);
+  effect(() => () => {
+    for (let i = 0; i < nodes.length; i++) {
+      if (nodes[i].parentNode) nodes[i].parentNode.removeChild(nodes[i]);
+    }
+  });
+  return anchor;
 }
 
 export const Fragment = Symbol('hem.fragment');

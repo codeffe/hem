@@ -134,12 +134,12 @@ HEM bundles to 13.6 KB raw / 5.38 KB gz (+ 4.58 KB gz wasm); React TodoMVC is
 
 | TodoMVC op | n=3 HEM | n=3 React | speedup | n=1000 HEM | n=1000 React | speedup |
 |---|---:|---:|---:|---:|---:|---:|
-| mount | 0.10 ms | 0.10 ms | 1.00× | 3.50 ms | 3.50 ms | 1.00× |
-| add todo | 30 µs | 105 µs | **3.50×** | 180 µs | 480 µs | **2.67×** |
-| toggle one | 12 µs | 66 µs | **5.50×** | 30 µs | 245 µs | **8.17×** |
-| toggle all | 110 µs | 355 µs | **3.23×** | 520 µs | 1.56 ms | **3.00×** |
-| filter switch | 48 µs | 300 µs | **6.25×** | 210 µs | 1.47 ms | **7.00×** |
-| edit commit | 170 µs | 300 µs | **1.76×** | 580 µs | 1.06 ms | **1.83×** |
+| mount | 0.10 ms | 0.10 ms | 1.00× | 3.50 ms | 3.40 ms | 0.97× |
+| add todo | 35 µs | 105 µs | **3.00×** | 160 µs | 480 µs | **3.00×** |
+| toggle one | 10 µs | 66 µs | **6.60×** | 30 µs | 240 µs | **8.00×** |
+| toggle all | 105 µs | 345 µs | **3.29×** | 520 µs | 1.54 ms | **2.96×** |
+| filter switch | 46 µs | 298 µs | **6.48×** | 210 µs | 1.41 ms | **6.71×** |
+| edit commit | 170 µs | 300 µs | **1.76×** | 560 µs | 1.04 ms | **1.86×** |
 
 Optimizations applied after profiling: root-level event delegation (one document
 listener per event type), `For` detached-row cache (filtered rows stay alive and are
@@ -150,8 +150,13 @@ not bound), lazy owner arrays + first-run dep-map reuse in the reactive graph,
 edit `<input>` appended into the editing row's `<li>` (removes the per-row edit
 `Show` effect/fragment/comment; only one row can be edited at a time).
 
-At 4× CPU throttle, n=1000: mount 1.07×, add 3.74×, toggle one 8.21×, toggle all
-3.10×, filter 6.61×, edit 1.83×. Mount is now parity; state edits win 1.8–8.2×.
+At 4× CPU throttle, n=1000: mount 1.07×, add 4.21×, toggle one 7.81×, toggle all
+2.89×, filter 6.66×, edit 1.75×. Mount is parity; state edits win 1.8–8.2×.
+
+Tried Solid-style static template extraction (HTML string + cloneNode + path slots)
+after this; it regressed mount on these dynamic-heavy rows (grid 5.2 vs 4.0 ms) and
+was reverted. Rows are too small/dynamic for cloneNode to beat direct `h()`;
+template hoisting would need larger static skeletons.
 
 ### Compiled data-grid vs React 19.3.1 (2,000 rows)
 
@@ -161,13 +166,20 @@ at 4× CPU throttle speedups were 2.81× / 6.29× / 9.83× / 5.29×.
 
 | op | HEM | React | speedup |
 |---|---:|---:|---:|
-| mount | 4.20 ms | 4.10 ms | 0.98× |
-| bulk +1 all | 0.65 ms | 1.50 ms | **2.31×** |
+| mount | 4.00 ms | 4.10 ms | 1.02× |
+| bulk +1 all | 0.60 ms | 1.50 ms | **2.50×** |
 | single row | 40 µs | 250 µs | **6.25×** |
-| reverse | 0.70 ms | 6.40 ms | **9.14×** |
-| shuffle | 0.80 ms | 4.15 ms | **5.19×** |
+| reverse | 0.70 ms | 6.35 ms | **9.07×** |
+| shuffle | 0.80 ms | 4.10 ms | **5.13×** |
 
 HEM grid bundle: 11.2 KB raw / 4.54 KB gz (+ wasm) vs React 225 KB / 70.4 KB gz.
+
+**New in this pass:** compiled `Portal` (children rendered into another DOM node,
+owner-disposal cleanup) and controlled `<select>` / `<textarea>` / radio inputs
+(plus existing text/checkbox) — verified in `poc/test_extras.mjs`: portal mount,
+reactive update, unmount cleanup; form initial values, input/change/radio events,
+and programmatic signal→select value update. `h()` now appends children before
+applying props so `<select value>` binds after its `<option>` children exist.
 
 ### v2 limits
 

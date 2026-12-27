@@ -229,6 +229,13 @@ traverse(ast, {
         p.replaceWith(call);
         return;
       }
+      if (info.kind === 'component' && info.name === 'Portal') {
+        const kids = transformChildren(node.children, { kind: 'dom', name: 'div' });
+        const thunk = t.arrowFunctionExpression([], t.arrayExpression(kids));
+        const call = t.callExpression(t.identifier('h'), [info.expr, props || t.nullLiteral(), thunk]);
+        p.replaceWith(call);
+        return;
+      }
       const children = transformChildren(node.children, info);
       const call = t.callExpression(t.identifier('h'), [info.expr, props || t.nullLiteral(), ...children]);
       p.replaceWith(call);
