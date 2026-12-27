@@ -93,7 +93,7 @@ Notes that keep the table honest:
 
 | React feature | HEM status | Notes |
 |---|---|---|
-| Keyed list reorder | ✅ | Hand POC LIS 133×/40.7×; compiled `<For>` grid 9.85×/5.31× (TodoMVC filter still 0.85× because rows are recreated) |
+| Keyed list reorder | ✅ | Hand POC LIS 133×/40.7×; compiled `<For>` grid reverse 9.14×/shuffle 5.19×; TodoMVC filter switch 6.33–6.86× via detached-row cache |
 | Keyed list add/remove | ✅ | Dynamic LIS + create/insert/remove; hand POC 2.5×; compiled TodoMVC add todo 2.86–3.12× |
 | Synthetic event system (`onClick`, `onChange`, …) | ◑ | Native listeners + automatic per-event batching; click 5.6×; TodoMVC toggle 5.7–7.1×, toggle-all 2.8–3.1× |
 | Controlled inputs / forms / select / textarea | ◑ | Text `<input>` + checkbox controlled via reactive `value`/`checked` + native `input`/`keydown`/`change` (TodoMVC new-todo + edit + toggle); `<select>`/radio/`<form action>`/actions not implemented |
@@ -201,25 +201,28 @@ Evidence: `poc/evidence/todo/*.json`, `poc/evidence/grid/*.json`.
 
 | op | n=3 HEM | n=3 React | speedup | n=1000 HEM | n=1000 React | speedup |
 |---|---:|---:|---:|---:|---:|---:|
-| mount | 0.10 ms | 0.10 ms | 1.00× | 5.10 ms | 3.50 ms | 0.69× |
-| add todo | 35 µs | 100 µs | 2.86× | 160 µs | 500 µs | 3.12× |
-| toggle one | 12 µs | 68 µs | 5.67× | 35 µs | 250 µs | 7.14× |
-| toggle all | 115 µs | 360 µs | 3.13× | 560 µs | 1.58 ms | 2.82× |
-| filter switch | 348 µs | 304 µs | 0.87× | 1.70 ms | 1.45 ms | 0.85× |
-| edit commit | 340 µs | 300 µs | 0.88× | 1.42 ms | 1.06 ms | 0.75× |
+| mount | 0.10 ms | 0.10 ms | 1.00× | 4.30 ms | 3.50 ms | 0.81× |
+| add todo | 35 µs | 100 µs | 2.86× | 180 µs | 480 µs | 2.67× |
+| toggle one | 10 µs | 66 µs | 6.60× | 30 µs | 240 µs | 8.00× |
+| toggle all | 110 µs | 345 µs | 3.14× | 540 µs | 1.54 ms | 2.85× |
+| filter switch | 48 µs | 304 µs | 6.33× | 210 µs | 1.44 ms | 6.86× |
+| edit commit | 220 µs | 300 µs | 1.36× | 880 µs | 1.02 ms | 1.16× |
 
-Mount/filter/edit losses are real: runtime `createElement`-per-node, per-row
-effects/anchors, and `For` destroying/recreating filtered rows. State updates win.
+After profiling: event delegation, `For` detached-row cache, compiler static-expression
+hoisting, lazy owner arrays, first-run dep-map reuse, view kept CSS-hidden while
+editing, focus via `Show.onShow`. Remaining loss: TodoMVC large-list mount 0.81×
+(0.89× @4×) because TodoItem still creates 4 effects/row + Show anchor vs React's
+zero-effect memo row.
 
 ### Compiled data-grid (2,000 rows, 3-run medians, totalOk true, 4× throttle in parens)
 
 | op | HEM | React | speedup |
 |---|---:|---:|---:|
-| mount | 5.50 ms | 4.20 ms | 0.76× |
-| bulk +1 all | 0.55 ms | 1.50 ms | 2.73× (3.11× @4×) |
-| single row | 40 µs | 260 µs | 6.50× (6.93× @4×) |
-| reverse | 0.65 ms | 6.40 ms | 9.85× (9.38× @4×) |
-| shuffle | 0.80 ms | 4.25 ms | 5.31× (5.23× @4×) |
+| mount | 3.90 ms | 4.10 ms | 1.05× |
+| bulk +1 all | 0.65 ms | 1.55 ms | 2.38× (2.81× @4×) |
+| single row | 40 µs | 260 µs | 6.50× (6.29× @4×) |
+| reverse | 0.70 ms | 6.40 ms | 9.14× (9.83× @4×) |
+| shuffle | 0.80 ms | 4.15 ms | 5.19× (5.29× @4×) |
 
 ### Still not implemented after v2
 

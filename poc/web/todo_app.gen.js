@@ -1,7 +1,7 @@
 import { h, Fragment } from "./hem_dom.js";
 // HEM TodoMVC — compiled by poc/compiler/compile.mjs (JSX -> h + thunks).
 // Components run once; every dynamic text/attr/class is a fine-grained binding.
-import { initDOM, mount, For, Show, signal, computed, effect, batch } from './hem_dom.js';
+import { initDOM, mount, For, Show, signal, computed, batch } from './hem_dom.js';
 let ready = null;
 function ensureDOM() {
   if (!ready) ready = initDOM('./hem.wasm');
@@ -19,21 +19,15 @@ function TodoItem({
   onInput
 }) {
   let editInput = null;
-  effect(() => {
-    if (editing()) {
-      queueMicrotask(() => {
-        if (editInput && editInput.isConnected) {
-          editInput.focus();
-          if (editInput.select) editInput.select();
-        }
-      });
+  const focusEdit = () => queueMicrotask(() => {
+    if (editInput && editInput.isConnected) {
+      editInput.focus();
+      if (editInput.select) editInput.select();
     }
   });
   return h("li", {
     "class": () => editing() ? 'editing' : todo.done() ? 'completed' : ''
-  }, h(Show, {
-    when: () => !editing()
-  }, () => [h("div", {
+  }, h("div", {
     "class": "view"
   }, h("input", {
     "class": "toggle",
@@ -45,8 +39,9 @@ function TodoItem({
   }, () => todo.text()), h("button", {
     "class": "destroy",
     onClick: onDestroy
-  }))]), h(Show, {
-    when: () => editing()
+  })), h(Show, {
+    when: () => editing(),
+    onShow: focusEdit
   }, () => [h("input", {
     "class": "edit",
     ref: el => {

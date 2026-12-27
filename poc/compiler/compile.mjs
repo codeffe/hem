@@ -79,6 +79,24 @@ function isFunctionExpr(expr) {
   return t.isArrowFunctionExpression(expr) || t.isFunctionExpression(expr);
 }
 
+// Expressions with no call are evaluated once at component setup (static props
+// like item.id/name); calls mark reactive reads like count()/item.price().
+function containsCall(node) {
+  if (!node || typeof node !== 'object') return false;
+  if (
+    node.type === 'CallExpression' || node.type === 'OptionalCallExpression' ||
+    node.type === 'TaggedTemplateExpression' || node.type === 'NewExpression'
+  ) return true;
+  const keys = t.VISITOR_KEYS[node.type] || [];
+  for (let i = 0; i < keys.length; i++) {
+    const v = node[keys[i]];
+    if (Array.isArray(v)) {
+      for (let j = 0; j < v.length; j++) if (v[j] && containsCall(v[j])) return true;
+    } else if (v && containsCall(v)) return true;
+  }
+  return false;
+}
+
 function attrName(node) {
   if (t.isJSXIdentifier(node)) return node.name;
   if (t.isJSXNamespacedName(node)) return node.namespace.name + ':' + node.name.name;
@@ -135,7 +153,7 @@ function transformAttrs(attrs, info) {
       } else if (info.name === 'Show' && name === 'when' && info.kind === 'component') {
         valueExpr = wrapArrow(expr);
       } else if (info.kind === 'dom') {
-        valueExpr = isLiteralExpr(expr) || isFunctionExpr(expr) ? expr : wrapArrow(expr);
+        valueExpr = isLiteralExpr(expr) || isFunctionExpr(expr) || !containsCall(expr) ? expr : wrapArrow(expr);
       } else {
         // Component props stay eager; components run once.
         valueExpr = expr;
@@ -164,8 +182,8 @@ function transformChildren(children, info) {
         out.push(expr);
       } else if (isFunctionExpr(expr)) {
         out.push(expr); // reactive thunk or callback
-      } else if (isLiteralExpr(expr)) {
-        out.push(expr); // static literal child
+      } else if (isLiteralExpr(expr) || !containsCall(expr)) {
+        out.push(expr); // static literal/property child
       } else {
         out.push(wrapArrow(expr));
       }

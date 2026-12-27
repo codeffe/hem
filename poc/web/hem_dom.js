@@ -114,19 +114,41 @@ function isEventProp(name) {
   return name.length > 2 && name[0] === 'o' && name[1] === 'n' && (name[2] >= 'A' && name[2] <= 'Z' || name.startsWith('on:'));
 }
 
+// --- root-level event delegation: one document listener per event type ---
+const NON_BUBBLING = new Set(['blur', 'focus', 'scroll', 'load', 'error', 'mouseenter', 'mouseleave', 'pointerenter', 'pointerleave']);
+const DELEGATED = new Set();
+function dispatchDelegated(e) {
+  batch(() => {
+    let node = e.target;
+    while (node && node !== document) {
+      const map = node.__hemHandlers;
+      const fn = map && map[e.type];
+      if (fn) {
+        fn(e);
+        if (e.cancelBubble) break;
+      }
+      node = node.parentNode;
+    }
+  });
+}
+function addHandler(el, ev, fn) {
+  if (NON_BUBBLING.has(ev)) {
+    el.addEventListener(ev, (e) => { batch(() => { fn(e); }); });
+    return;
+  }
+  if (!DELEGATED.has(ev)) {
+    DELEGATED.add(ev);
+    document.addEventListener(ev, dispatchDelegated, false);
+  }
+  (el.__hemHandlers || (el.__hemHandlers = {}))[ev] = fn;
+}
+
 function setStaticProp(el, rawName, value) {
   const name = rawName === 'className' ? 'class' : rawName;
   if (name === 'key') return;
   if (isEventProp(rawName)) {
     const ev = rawName.startsWith('on:') ? rawName.slice(3) : rawName.slice(2).toLowerCase();
-    if (typeof value === 'function') {
-      el.addEventListener(ev, (e) => {
-        // Batch updates inside one event handler (React-like automatic batching).
-        let res;
-        batch(() => { res = value(e); });
-        return res;
-      });
-    }
+    if (typeof value === 'function') addHandler(el, ev, value);
     return;
   }
   if (name === 'ref') {
@@ -180,10 +202,12 @@ function appendChild(parent, child) {
 // --- control flow ---
 export function Show(props, ...children) {
   const when = toGetter(props.when);
+  const onShow = props.onShow;
   const end = document.createComment('/hem-show');
   const frag = document.createDocumentFragment();
   frag.appendChild(end);
   let nodes = null;
+  let wasOn = false;
   function build() {
     const first = children[0];
     const raw = typeof first === 'function' ? first() : children;
@@ -202,11 +226,13 @@ export function Show(props, ...children) {
       for (const n of nodes) {
         if (!n.parentNode && end.parentNode) end.parentNode.insertBefore(n, end);
       }
+      if (!wasOn && typeof onShow === 'function') onShow();
     } else if (nodes) {
       for (const n of nodes) {
         if (n.parentNode) n.parentNode.removeChild(n);
       }
     }
+    wasOn = on;
   });
   return frag;
 }
@@ -219,27 +245,35 @@ export function For(props, ...children) {
   const end = document.createComment('/hem-for');
   const frag = document.createDocumentFragment();
   frag.appendChild(end);
-  const entries = new Map(); // key -> { node, item, owner }
+  const entries = new Map(); // key -> live { node, item, owner }
+  const detached = new Map(); // key -> cached row (kept alive across filter churn)
+  const MAX_DETACHED = 2048; // ponytail: bounded cache; evict oldest past cap
   let oldKeys = [];
+  let seqBuf = new Int32Array(0);
 
   effect(() => {
     const src = each();
     const list = Array.isArray(src) ? src : src == null ? [] : Array.from(src);
     const n = list.length;
     const newKeys = new Array(n);
-    const oldIndex = new Map();
-    for (let i = 0; i < oldKeys.length; i++) oldIndex.set(oldKeys[i], i);
-    const seq = new Int32Array(n);
-    for (let j = 0; j < n; j++) {
-      const k = keyFn(list[j], j);
-      newKeys[j] = k;
-      const oi = oldIndex.get(k);
-      seq[j] = oi === undefined ? -1 : oi;
+    let keep = null;
+    if (oldKeys.length > 0) {
+      const oldIndex = new Map();
+      for (let i = 0; i < oldKeys.length; i++) oldIndex.set(oldKeys[i], i);
+      if (seqBuf.length < n) seqBuf = new Int32Array(Math.max(n, seqBuf.length * 2));
+      for (let j = 0; j < n; j++) {
+        const k = keyFn(list[j], j);
+        newKeys[j] = k;
+        const oi = oldIndex.get(k);
+        seqBuf[j] = oi === undefined ? -1 : oi;
+      }
+      E.lisSeq(seqBuf, n);
+      keep = E.keep;
+    } else {
+      for (let j = 0; j < n; j++) newKeys[j] = keyFn(list[j], j);
     }
-    E.lisSeq(seq, n);
-    const keep = E.keep;
     const anchorParent = end.parentNode;
-    if (!anchorParent) return; // For not in DOM yet? initial effect runs before fragment appended
+    if (!anchorParent) return;
     let anchor = end;
     for (let j = n - 1; j >= 0; j--) {
       const key = newKeys[j];
@@ -252,23 +286,46 @@ export function For(props, ...children) {
         entry = null;
       }
       if (!entry) {
-        const owner = createOwner();
-        const node = runWithOwner(owner, () => factory(item, j));
-        if (!(node instanceof Node)) throw new Error('hem: <For> row factory must return one Node');
-        entry = { node, item, owner };
-        entries.set(key, entry);
-        anchorParent.insertBefore(node, anchor);
-      } else if (keep[j] === 0) {
+        const cached = detached.get(key);
+        if (cached) {
+          detached.delete(key);
+          if (cached.item === item) {
+            entry = cached;
+            entries.set(key, entry);
+            anchorParent.insertBefore(entry.node, anchor);
+          } else {
+            disposeOwner(cached.owner);
+            if (cached.node.parentNode) cached.node.parentNode.removeChild(cached.node);
+          }
+        }
+        if (!entry) {
+          const owner = createOwner();
+          const node = runWithOwner(owner, () => factory(item, j));
+          if (!(node instanceof Node)) throw new Error('hem: <For> row factory must return one Node');
+          entry = { node, item, owner };
+          entries.set(key, entry);
+          anchorParent.insertBefore(node, anchor);
+        }
+      } else if (keep && keep[j] === 0) {
         anchorParent.insertBefore(entry.node, anchor);
       }
       anchor = entry.node;
     }
-    const newSet = new Set(newKeys);
-    for (const [key, entry] of entries) {
-      if (!newSet.has(key)) {
-        disposeOwner(entry.owner);
-        if (entry.node.parentNode) entry.node.parentNode.removeChild(entry.node);
-        entries.delete(key);
+    if (oldKeys.length > 0) {
+      const newSet = new Set(newKeys);
+      for (const [key, entry] of entries) {
+        if (!newSet.has(key)) {
+          if (entry.node.parentNode) entry.node.parentNode.removeChild(entry.node);
+          entries.delete(key);
+          detached.set(key, entry);
+          if (detached.size > MAX_DETACHED) {
+            const oldestKey = detached.keys().next().value;
+            const old = detached.get(oldestKey);
+            detached.delete(oldestKey);
+            disposeOwner(old.owner);
+            if (old.node.parentNode) old.node.parentNode.removeChild(old.node);
+          }
+        }
       }
     }
     oldKeys = newKeys;
@@ -281,7 +338,7 @@ export function h(tag, props, ...children) {
   if (typeof tag === 'function') {
     // Context provider special-case: receives children thunks.
     if (tag.__hemProvider) return tag(props, ...children);
-    const p = props ? { ...props } : {};
+    const p = props || {};
     if (children.length === 1) p.children = children[0];
     else if (children.length > 1) p.children = children;
     return tag(p, ...children);

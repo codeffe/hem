@@ -1,7 +1,7 @@
 // HEM TodoMVC — compiled by poc/compiler/compile.mjs (JSX -> h + thunks).
 // Components run once; every dynamic text/attr/class is a fine-grained binding.
 import {
-  initDOM, mount, For, Show, signal, computed, effect, batch,
+  initDOM, mount, For, Show, signal, computed, batch,
 } from './hem_dom.js';
 
 let ready = null;
@@ -12,26 +12,20 @@ function ensureDOM() {
 
 function TodoItem({ todo, editing, onToggle, onDestroy, onStartEdit, onCommit, onCancel, onEditKey, onInput }) {
   let editInput = null;
-  effect(() => {
-    if (editing()) {
-      queueMicrotask(() => {
-        if (editInput && editInput.isConnected) {
-          editInput.focus();
-          if (editInput.select) editInput.select();
-        }
-      });
+  const focusEdit = () => queueMicrotask(() => {
+    if (editInput && editInput.isConnected) {
+      editInput.focus();
+      if (editInput.select) editInput.select();
     }
   });
   return (
     <li class={editing() ? 'editing' : todo.done() ? 'completed' : ''}>
-      <Show when={!editing()}>
-        <div class="view">
-          <input class="toggle" type="checkbox" checked={todo.done()} onChange={onToggle} />
-          <label onDblClick={onStartEdit}>{todo.text()}</label>
-          <button class="destroy" onClick={onDestroy}></button>
-        </div>
-      </Show>
-      <Show when={editing()}>
+      <div class="view">
+        <input class="toggle" type="checkbox" checked={todo.done()} onChange={onToggle} />
+        <label onDblClick={onStartEdit}>{todo.text()}</label>
+        <button class="destroy" onClick={onDestroy}></button>
+      </div>
+      <Show when={editing()} onShow={focusEdit}>
         <input
           class="edit"
           ref={(el) => { editInput = el; }}

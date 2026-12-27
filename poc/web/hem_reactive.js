@@ -65,8 +65,9 @@ function writeSignal(node, value) {
 
 function recompute(node) {
   if (node.computing) throw new Error('hem: computed cycle');
+  const firstRun = !node.initialized;
   const prevObs = activeObserver;
-  const newDeps = new Map();
+  const newDeps = firstRun ? node.deps : new Map();
   node.computing = true;
   activeObserver = { deps: newDeps };
   let value;
@@ -76,9 +77,11 @@ function recompute(node) {
     activeObserver = prevObs;
     node.computing = false;
   }
-  for (const dep of node.deps.keys()) if (!newDeps.has(dep)) dep.observers.delete(node);
+  if (!firstRun) {
+    for (const dep of node.deps.keys()) if (!newDeps.has(dep)) dep.observers.delete(node);
+    node.deps = newDeps;
+  }
   for (const dep of newDeps.keys()) dep.observers.add(node);
-  node.deps = newDeps;
   node.stale = false;
   const changed = !node.initialized || !Object.is(value, node.value);
   node.value = value;
@@ -131,8 +134,9 @@ function runEffect(node) {
     node.cleanup = null;
     c();
   }
+  const firstRun = !node.initialized;
   const prevObs = activeObserver;
-  const newDeps = new Map();
+  const newDeps = firstRun ? node.deps : new Map();
   const prevOwner = currentOwner;
   currentOwner = node.owner;
   node.running = true;
@@ -145,9 +149,11 @@ function runEffect(node) {
     currentOwner = prevOwner;
     node.running = false;
     node.initialized = true;
-    for (const dep of node.deps.keys()) if (!newDeps.has(dep)) dep.observers.delete(node);
+    if (!firstRun) {
+      for (const dep of node.deps.keys()) if (!newDeps.has(dep)) dep.observers.delete(node);
+      node.deps = newDeps;
+    }
     for (const dep of newDeps.keys()) dep.observers.add(node);
-    node.deps = newDeps;
   }
   if (typeof ret === 'function') node.cleanup = ret;
 }
@@ -169,13 +175,13 @@ function disposeEffect(node) {
 let currentOwner = null;
 
 export function createOwner() {
-  return { effects: [], children: [], disposed: false, parent: null };
+  return { effects: null, children: null, disposed: false, parent: null };
 }
 
 export function runWithOwner(owner, fn) {
   const prev = currentOwner;
   if (owner && currentOwner) {
-    currentOwner.children.push(owner);
+    (currentOwner.children || (currentOwner.children = [])).push(owner);
     owner.parent = currentOwner;
   }
   currentOwner = owner;
@@ -185,14 +191,23 @@ export function runWithOwner(owner, fn) {
 export function disposeOwner(owner) {
   if (!owner || owner.disposed) return;
   owner.disposed = true;
-  for (const eff of owner.effects) disposeEffect(eff);
-  owner.effects.length = 0;
-  for (const child of owner.children) disposeOwner(child);
-  owner.children.length = 0;
+  const effs = owner.effects;
+  if (effs) {
+    for (const eff of effs) disposeEffect(eff);
+    owner.effects = null;
+  }
+  const kids = owner.children;
+  if (kids) {
+    for (const child of kids) disposeOwner(child);
+    owner.children = null;
+  }
   if (ownerDisposeHook) ownerDisposeHook(owner);
   if (owner.parent) {
-    const i = owner.parent.children.indexOf(owner);
-    if (i >= 0) owner.parent.children.splice(i, 1);
+    const siblings = owner.parent.children;
+    if (siblings) {
+      const i = siblings.indexOf(owner);
+      if (i >= 0) siblings.splice(i, 1);
+    }
     owner.parent = null;
   }
 }
@@ -204,7 +219,7 @@ export function effect(fn, opts = {}) {
     kind: 'effect', fn, deps: new Map(), cleanup: null, disposed: false,
     queued: false, running: false, initialized: false, owner: currentOwner,
   };
-  if (currentOwner) currentOwner.effects.push(node);
+  if (currentOwner) (currentOwner.effects || (currentOwner.effects = [])).push(node);
   if (!opts.defer) runEffect(node);
   else enqueueEffect(node);
   return () => disposeEffect(node);

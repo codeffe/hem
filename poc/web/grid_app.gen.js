@@ -10,12 +10,12 @@ function GridRow({
   item
 }) {
   return h("tr", {
-    "data-id": () => item.id
+    "data-id": item.id
   }, h("td", {
     "class": "c-id"
-  }, () => item.id), h("td", {
+  }, item.id), h("td", {
     "class": "c-name"
-  }, () => item.name), h("td", {
+  }, item.name), h("td", {
     "class": "c-price"
   }, () => item.price()));
 }

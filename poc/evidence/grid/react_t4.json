@@ -1,1 +1,1 @@
-{"app":"react","n":2000,"mountMs":17.5,"ops":{"bulk":5.899999998509884,"single":1.0400000005960464,"reverse":26.25,"shuffle":17.25},"totalOk":true}
+{"app":"react","n":2000,"mountMs":16.80000001192093,"ops":{"bulk":5.899999991059303,"single":1.0700000017881393,"reverse":28.5,"shuffle":18},"totalOk":true}

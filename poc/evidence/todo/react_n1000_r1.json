@@ -1,1 +1,1 @@
-{"app":"react","n":1000,"mountMs":3.5999999940395355,"ops":{"add":0.5,"toggleSingle":0.25,"toggleAll":1.580000001192093,"filter":1.4800000011920929,"editCommit":1.1}}
+{"app":"react","n":1000,"mountMs":3.4000000059604645,"ops":{"add":0.4600000023841858,"toggleSingle":0.24000000059604645,"toggleAll":1.5199999988079071,"filter":1.4099999994039536,"editCommit":1.0200000047683715}}

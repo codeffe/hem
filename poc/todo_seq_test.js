@@ -15,10 +15,11 @@
       const edit = li.querySelector('input.edit');
       const label = li.querySelector('label');
       const toggle = li.querySelector('.toggle');
+      const isEditing = li.classList.contains('editing');
       return [
         li.className,
-        li.classList.contains('editing') ? 'EDIT:' + (edit ? edit.value : '') : (label ? label.textContent : ''),
-        toggle ? toggle.checked : '',
+        isEditing ? 'EDIT:' + (edit ? edit.value : '') : (label ? label.textContent : ''),
+        isEditing ? '' : (toggle ? toggle.checked : ''),
       ].join('|');
     }),
     count: r.querySelector('.todo-count') ? r.querySelector('.todo-count').textContent.replace(/\s+/g, ' ').trim() : '',
