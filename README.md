@@ -129,30 +129,29 @@ Both apps use the same DOM structure and classes; 15 scripted DOM interactions
 (add, toggle, toggle-all, dblclick edit, commit, Escape cancel, filters, clear,
 delete, add-from-empty) produce **identical semantic DOM snapshots** (`poc/test_todo.mjs`,
 `poc/evidence/todo/parity.txt`). One app per page load; median of 3 runs.
-HEM bundles to 13.5 KB raw / 5.33 KB gz (+ 4.58 KB gz wasm); React TodoMVC is
+HEM bundles to 13.6 KB raw / 5.38 KB gz (+ 4.58 KB gz wasm); React TodoMVC is
 227 KB raw / 71.0 KB gz.
 
 | TodoMVC op | n=3 HEM | n=3 React | speedup | n=1000 HEM | n=1000 React | speedup |
 |---|---:|---:|---:|---:|---:|---:|
-| mount | 0.10 ms | 0.10 ms | 1.00× | 4.30 ms | 3.50 ms | 0.81× |
-| add todo | 35 µs | 100 µs | **2.86×** | 180 µs | 480 µs | **2.67×** |
-| toggle one | 10 µs | 66 µs | **6.60×** | 30 µs | 240 µs | **8.00×** |
-| toggle all | 110 µs | 345 µs | **3.14×** | 540 µs | 1.54 ms | **2.85×** |
-| filter switch | 48 µs | 304 µs | **6.33×** | 210 µs | 1.44 ms | **6.86×** |
-| edit commit | 220 µs | 300 µs | **1.36×** | 880 µs | 1.02 ms | **1.16×** |
+| mount | 0.10 ms | 0.10 ms | 1.00× | 3.50 ms | 3.50 ms | 1.00× |
+| add todo | 30 µs | 105 µs | **3.50×** | 180 µs | 480 µs | **2.67×** |
+| toggle one | 12 µs | 66 µs | **5.50×** | 30 µs | 245 µs | **8.17×** |
+| toggle all | 110 µs | 355 µs | **3.23×** | 520 µs | 1.56 ms | **3.00×** |
+| filter switch | 48 µs | 300 µs | **6.25×** | 210 µs | 1.47 ms | **7.00×** |
+| edit commit | 170 µs | 300 µs | **1.76×** | 580 µs | 1.06 ms | **1.83×** |
 
 Optimizations applied after profiling: root-level event delegation (one document
 listener per event type), `For` detached-row cache (filtered rows stay alive and are
 reattached instead of destroyed/recreated), static-expression hoisting in the
 compiler (expressions with no call like `item.id`/`item.name` are evaluated once,
 not bound), lazy owner arrays + first-run dep-map reuse in the reactive graph,
-`todo.html` view kept CSS-hidden while editing instead of unmounted, and focus moved
-into `Show`'s `onShow` callback (one fewer effect per row).
+`todo.html` view kept CSS-hidden while editing instead of unmounted, and one shared
+edit `<input>` appended into the editing row's `<li>` (removes the per-row edit
+`Show` effect/fragment/comment; only one row can be edited at a time).
 
-Remaining honest loss: TodoMVC mount at n=1000 is 0.81× (0.89× at 4× CPU throttle).
-TodoItem still creates 4 effects per row (class, checked, label, lazy edit Show) +
-one Show anchor/fragment; React's memo row has no effects. Static template
-extraction/cloning (or a shared edit input) is the next mount fix.
+At 4× CPU throttle, n=1000: mount 1.07×, add 3.74×, toggle one 8.21×, toggle all
+3.10×, filter 6.61×, edit 1.83×. Mount is now parity; state edits win 1.8–8.2×.
 
 ### Compiled data-grid vs React 19.3.1 (2,000 rows)
 
@@ -162,9 +161,9 @@ at 4× CPU throttle speedups were 2.81× / 6.29× / 9.83× / 5.29×.
 
 | op | HEM | React | speedup |
 |---|---:|---:|---:|
-| mount | 3.90 ms | 4.10 ms | 1.05× |
-| bulk +1 all | 0.65 ms | 1.55 ms | **2.38×** |
-| single row | 40 µs | 260 µs | **6.50×** |
+| mount | 4.20 ms | 4.10 ms | 0.98× |
+| bulk +1 all | 0.65 ms | 1.50 ms | **2.31×** |
+| single row | 40 µs | 250 µs | **6.25×** |
 | reverse | 0.70 ms | 6.40 ms | **9.14×** |
 | shuffle | 0.80 ms | 4.15 ms | **5.19×** |
 
@@ -173,8 +172,8 @@ HEM grid bundle: 11.2 KB raw / 4.54 KB gz (+ wasm) vs React 225 KB / 70.4 KB gz.
 ### v2 limits
 
 - Compiler emits `h()` runtime calls; no static HTML template extraction/Solid-style
-  clone optimization yet. No-call expressions are hoisted, but TodoItem still pays
-  per-row effects/anchors on mount (grid mount is 1.05×, TodoMVC large mount 0.81×).
+  clone optimization yet. No-call expressions are hoisted; mount is now parity
+  (TodoMVC n=1000 1.00×, grid 0.98×) while updates/reorders remain faster.
 - No Suspense/lazy/`use()`, SSR/hydration, RSC/Server Functions, form actions,
   `useOptimistic`/`useActionState`, class components, error-boundary UI, React
   Compiler, DevTools. `startTransition`/`deferred` are microtask-yield approximations,

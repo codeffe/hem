@@ -201,28 +201,28 @@ Evidence: `poc/evidence/todo/*.json`, `poc/evidence/grid/*.json`.
 
 | op | n=3 HEM | n=3 React | speedup | n=1000 HEM | n=1000 React | speedup |
 |---|---:|---:|---:|---:|---:|---:|
-| mount | 0.10 ms | 0.10 ms | 1.00× | 4.30 ms | 3.50 ms | 0.81× |
-| add todo | 35 µs | 100 µs | 2.86× | 180 µs | 480 µs | 2.67× |
-| toggle one | 10 µs | 66 µs | 6.60× | 30 µs | 240 µs | 8.00× |
-| toggle all | 110 µs | 345 µs | 3.14× | 540 µs | 1.54 ms | 2.85× |
-| filter switch | 48 µs | 304 µs | 6.33× | 210 µs | 1.44 ms | 6.86× |
-| edit commit | 220 µs | 300 µs | 1.36× | 880 µs | 1.02 ms | 1.16× |
+| mount | 0.10 ms | 0.10 ms | 1.00× | 3.50 ms | 3.50 ms | 1.00× |
+| add todo | 30 µs | 105 µs | 3.50× | 180 µs | 480 µs | 2.67× |
+| toggle one | 12 µs | 66 µs | 5.50× | 30 µs | 245 µs | 8.17× |
+| toggle all | 110 µs | 355 µs | 3.23× | 520 µs | 1.56 ms | 3.00× |
+| filter switch | 48 µs | 300 µs | 6.25× | 210 µs | 1.47 ms | 7.00× |
+| edit commit | 170 µs | 300 µs | 1.76× | 580 µs | 1.06 ms | 1.83× |
 
 After profiling: event delegation, `For` detached-row cache, compiler static-expression
 hoisting, lazy owner arrays, first-run dep-map reuse, view kept CSS-hidden while
-editing, focus via `Show.onShow`. Remaining loss: TodoMVC large-list mount 0.81×
-(0.89× @4×) because TodoItem still creates 4 effects/row + Show anchor vs React's
-zero-effect memo row.
+editing, one shared edit `<input>` appended into the editing row (removes per-row
+edit Show effect/fragment/comment). Mount is now parity (1.00×, 1.07× @4×); all
+state interactions win 1.8–8.2×.
 
 ### Compiled data-grid (2,000 rows, 3-run medians, totalOk true, 4× throttle in parens)
 
 | op | HEM | React | speedup |
 |---|---:|---:|---:|
-| mount | 3.90 ms | 4.10 ms | 1.05× |
-| bulk +1 all | 0.65 ms | 1.55 ms | 2.38× (2.81× @4×) |
-| single row | 40 µs | 260 µs | 6.50× (6.29× @4×) |
-| reverse | 0.70 ms | 6.40 ms | 9.14× (9.83× @4×) |
-| shuffle | 0.80 ms | 4.15 ms | 5.19× (5.29× @4×) |
+| mount | 4.20 ms | 4.10 ms | 0.98× |
+| bulk +1 all | 0.65 ms | 1.50 ms | 2.31× (2.70× @4×) |
+| single row | 40 µs | 250 µs | 6.25× (6.24× @4×) |
+| reverse | 0.70 ms | 6.40 ms | 9.14× (9.08× @4×) |
+| shuffle | 0.80 ms | 4.15 ms | 5.19× (5.37× @4×) |
 
 ### Still not implemented after v2
 

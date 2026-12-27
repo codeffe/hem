@@ -1,7 +1,7 @@
 // HEM TodoMVC — compiled by poc/compiler/compile.mjs (JSX -> h + thunks).
 // Components run once; every dynamic text/attr/class is a fine-grained binding.
 import {
-  initDOM, mount, For, Show, signal, computed, batch,
+  initDOM, mount, For, Show, signal, computed, effect, batch,
 } from './hem_dom.js';
 
 let ready = null;
@@ -10,31 +10,14 @@ function ensureDOM() {
   return ready;
 }
 
-function TodoItem({ todo, editing, onToggle, onDestroy, onStartEdit, onCommit, onCancel, onEditKey, onInput }) {
-  let editInput = null;
-  const focusEdit = () => queueMicrotask(() => {
-    if (editInput && editInput.isConnected) {
-      editInput.focus();
-      if (editInput.select) editInput.select();
-    }
-  });
+function TodoItem({ todo, editing, onToggle, onDestroy, onStartEdit, rowRef }) {
   return (
-    <li class={editing() ? 'editing' : todo.done() ? 'completed' : ''}>
+    <li ref={rowRef} class={editing() ? 'editing' : todo.done() ? 'completed' : ''}>
       <div class="view">
         <input class="toggle" type="checkbox" checked={todo.done()} onChange={onToggle} />
         <label onDblClick={onStartEdit}>{todo.text()}</label>
         <button class="destroy" onClick={onDestroy}></button>
       </div>
-      <Show when={editing()} onShow={focusEdit}>
-        <input
-          class="edit"
-          ref={(el) => { editInput = el; }}
-          value={todo.text()}
-          onInput={(e) => onInput(e.target.value)}
-          onBlur={onCommit}
-          onKeyDown={onEditKey}
-        />
-      </Show>
     </li>
   );
 }
@@ -51,6 +34,45 @@ export function TodoApp({ initial = [] }) {
   const newText = signal('');
   const editingId = signal(null);
   let editOriginal = '';
+  const rowEls = new Map();
+  let editingTodo = null;
+
+  // One shared edit input (only one row can be edited at a time). Appended into
+  // the editing row's <li>; removes 1 Show effect + fragment + comment per row.
+  const editInput = document.createElement('input');
+  editInput.className = 'edit';
+  editInput.addEventListener('input', (e) => {
+    if (editingTodo) editingTodo.text.set(e.target.value);
+  });
+  editInput.addEventListener('keydown', (e) => {
+    if (!editingTodo) return;
+    if (e.key === 'Enter') commitEdit(editingTodo);
+    else if (e.key === 'Escape') cancelEdit(editingTodo);
+  });
+  editInput.addEventListener('blur', () => {
+    if (editingTodo) commitEdit(editingTodo);
+  });
+
+  effect(() => {
+    const id = editingId();
+    if (editInput.parentNode) editInput.parentNode.removeChild(editInput);
+    if (id == null) {
+      editingTodo = null;
+      return;
+    }
+    const t = todos.peek().find((x) => x.id === id) || null;
+    editingTodo = t;
+    const li = rowEls.get(id);
+    if (!t || !li) return;
+    editInput.value = t.text();
+    li.appendChild(editInput);
+    queueMicrotask(() => {
+      if (editInput.isConnected) {
+        editInput.focus();
+        if (editInput.select) editInput.select();
+      }
+    });
+  });
 
   const visible = computed(() => {
     const f = filter();
@@ -83,6 +105,7 @@ export function TodoApp({ initial = [] }) {
   }
   function destroy(todo) {
     todos.set(todos().filter((t) => t.id !== todo.id));
+    rowEls.delete(todo.id);
     if (editingId() === todo.id) editingId.set(null);
   }
   function startEdit(todo) {
@@ -97,10 +120,6 @@ export function TodoApp({ initial = [] }) {
       todo.text.set(editOriginal);
       editingId.set(null);
     }
-  }
-  function onEditKey(e, todo) {
-    if (e.key === 'Enter') commitEdit(todo);
-    else if (e.key === 'Escape') cancelEdit(todo);
   }
 
   return (
@@ -127,10 +146,7 @@ export function TodoApp({ initial = [] }) {
                   onToggle={() => todo.done.set(!todo.done())}
                   onDestroy={() => destroy(todo)}
                   onStartEdit={() => startEdit(todo)}
-                  onCommit={() => commitEdit(todo)}
-                  onCancel={() => cancelEdit(todo)}
-                  onEditKey={(e) => onEditKey(e, todo)}
-                  onInput={(v) => todo.text.set(v)}
+                  rowRef={(el) => { rowEls.set(todo.id, el); }}
                 />
               )}
             </For>

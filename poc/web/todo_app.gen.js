@@ -1,7 +1,7 @@
 import { h, Fragment } from "./hem_dom.js";
 // HEM TodoMVC — compiled by poc/compiler/compile.mjs (JSX -> h + thunks).
 // Components run once; every dynamic text/attr/class is a fine-grained binding.
-import { initDOM, mount, For, Show, signal, computed, batch } from './hem_dom.js';
+import { initDOM, mount, For, Show, signal, computed, effect, batch } from './hem_dom.js';
 let ready = null;
 function ensureDOM() {
   if (!ready) ready = initDOM('./hem.wasm');
@@ -13,19 +13,10 @@ function TodoItem({
   onToggle,
   onDestroy,
   onStartEdit,
-  onCommit,
-  onCancel,
-  onEditKey,
-  onInput
+  rowRef
 }) {
-  let editInput = null;
-  const focusEdit = () => queueMicrotask(() => {
-    if (editInput && editInput.isConnected) {
-      editInput.focus();
-      if (editInput.select) editInput.select();
-    }
-  });
   return h("li", {
+    ref: rowRef,
     "class": () => editing() ? 'editing' : todo.done() ? 'completed' : ''
   }, h("div", {
     "class": "view"
@@ -39,19 +30,7 @@ function TodoItem({
   }, () => todo.text()), h("button", {
     "class": "destroy",
     onClick: onDestroy
-  })), h(Show, {
-    when: () => editing(),
-    onShow: focusEdit
-  }, () => [h("input", {
-    "class": "edit",
-    ref: el => {
-      editInput = el;
-    },
-    value: () => todo.text(),
-    onInput: e => onInput(e.target.value),
-    onBlur: onCommit,
-    onKeyDown: onEditKey
-  })]));
+  })));
 }
 export function TodoApp({
   initial = []
@@ -67,6 +46,43 @@ export function TodoApp({
   const newText = signal('');
   const editingId = signal(null);
   let editOriginal = '';
+  const rowEls = new Map();
+  let editingTodo = null;
+
+  // One shared edit input (only one row can be edited at a time). Appended into
+  // the editing row's <li>; removes 1 Show effect + fragment + comment per row.
+  const editInput = document.createElement('input');
+  editInput.className = 'edit';
+  editInput.addEventListener('input', e => {
+    if (editingTodo) editingTodo.text.set(e.target.value);
+  });
+  editInput.addEventListener('keydown', e => {
+    if (!editingTodo) return;
+    if (e.key === 'Enter') commitEdit(editingTodo);else if (e.key === 'Escape') cancelEdit(editingTodo);
+  });
+  editInput.addEventListener('blur', () => {
+    if (editingTodo) commitEdit(editingTodo);
+  });
+  effect(() => {
+    const id = editingId();
+    if (editInput.parentNode) editInput.parentNode.removeChild(editInput);
+    if (id == null) {
+      editingTodo = null;
+      return;
+    }
+    const t = todos.peek().find(x => x.id === id) || null;
+    editingTodo = t;
+    const li = rowEls.get(id);
+    if (!t || !li) return;
+    editInput.value = t.text();
+    li.appendChild(editInput);
+    queueMicrotask(() => {
+      if (editInput.isConnected) {
+        editInput.focus();
+        if (editInput.select) editInput.select();
+      }
+    });
+  });
   const visible = computed(() => {
     const f = filter();
     const list = todos();
@@ -103,6 +119,7 @@ export function TodoApp({
   }
   function destroy(todo) {
     todos.set(todos().filter(t => t.id !== todo.id));
+    rowEls.delete(todo.id);
     if (editingId() === todo.id) editingId.set(null);
   }
   function startEdit(todo) {
@@ -117,9 +134,6 @@ export function TodoApp({
       todo.text.set(editOriginal);
       editingId.set(null);
     }
-  }
-  function onEditKey(e, todo) {
-    if (e.key === 'Enter') commitEdit(todo);else if (e.key === 'Escape') cancelEdit(todo);
   }
   return h("section", {
     "class": "todoapp"
@@ -152,10 +166,9 @@ export function TodoApp({
     onToggle: () => todo.done.set(!todo.done()),
     onDestroy: () => destroy(todo),
     onStartEdit: () => startEdit(todo),
-    onCommit: () => commitEdit(todo),
-    onCancel: () => cancelEdit(todo),
-    onEditKey: e => onEditKey(e, todo),
-    onInput: v => todo.text.set(v)
+    rowRef: el => {
+      rowEls.set(todo.id, el);
+    }
   })))), h("footer", {
     "class": "footer"
   }, h("span", {
