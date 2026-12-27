@@ -1,0 +1,237 @@
+profile hem.main  cpu=apple-arm64  mode=asm  def=8b15dd86  std=default (ok)
+asm: filter='hem_flush'  matches=1  tool=llvm-objdump  source=lines  (aarch64-apple-darwin, 0 runs)
+
+ASM _hem_flush  624B  [_hem_flush]
+; hem_flush():
+; poc/blood-core/hem.blood:70
+; @export("hem_flush")
+    2884:      	sub	sp, sp, #0xc0
+    2888:      	stp	x26, x25, [sp, #0x70]
+    288c:      	stp	x24, x23, [sp, #0x80]
+    2890:      	stp	x22, x21, [sp, #0x90]
+    2894:      	stp	x20, x19, [sp, #0xa0]
+    2898:      	stp	x29, x30, [sp, #0xb0]
+    289c:      	add	x29, sp, #0xb0
+    28a0:      	mov	x19, x5
+    28a4:      	mov	x23, x4
+    28a8:      	mov	x25, x3
+    28ac:      	mov	x22, x2
+    28b0:      	mov	x21, x1
+    28b4:      	mov	x24, x0
+    28b8:      	add	x0, sp, #0x10
+    28bc:      	mov	w1, #0x2                ; =2
+    28c0:      	mov	x2, #0x0                ; =0
+    28c4:      	bl	0x28c4 <_hem_flush+0x40>
+		00000000000028c4:  ARM64_RELOC_BRANCH26	__blood_export_enter
+    28c8:      	adrp	x0, 0x2000 <hem.main+0x1800>
+		00000000000028c8:  ARM64_RELOC_TLVP_LOAD_PAGE21	__blood_rt_tls
+    28cc:      	ldr	x0, [x0]
+		00000000000028cc:  ARM64_RELOC_TLVP_LOAD_PAGEOFF12	__blood_rt_tls
+    28d0:      	ldr	x8, [x0]
+    28d4:      	blr	x8
+    28d8:      	mov	x20, x0
+    28dc:      	ldr	x8, [x0, #0x120]
+    28e0:      	str	x8, [sp, #0x8]
+    28e4:      	cbz	x8, 0x28ec <_hem_flush+0x68>
+    28e8:      	str	xzr, [x20, #0x120]
+    28ec:      	lsr	x8, x21, #48
+    28f0:      	cbnz	x8, 0x2ac4 <_hem_flush+0x240>
+    28f4:      	lsl	x8, x21, #2
+    28f8:      	cmn	x24, x8
+    28fc:      	b.hs	0x2ac8 <_hem_flush+0x244>
+    2900:      	cbnz	x24, 0x2908 <_hem_flush+0x84>
+    2904:      	cbnz	x21, 0x2acc <_hem_flush+0x248>
+    2908:      	lsr	x9, x25, #48
+    290c:      	cbnz	x9, 0x2ad0 <_hem_flush+0x24c>
+    2910:      	lsl	x9, x25, #2
+    2914:      	cmn	x22, x9
+    2918:      	b.hs	0x2ad4 <_hem_flush+0x250>
+    291c:      	cbnz	x22, 0x2924 <_hem_flush+0xa0>
+    2920:      	cbnz	x25, 0x2ad8 <_hem_flush+0x254>
+    2924:      	lsr	x10, x19, #48
+    2928:      	cbnz	x10, 0x2adc <_hem_flush+0x258>
+    292c:      	lsl	x10, x19, #2
+    2930:      	cmn	x23, x10
+    2934:      	b.hs	0x2ae0 <_hem_flush+0x25c>
+    2938:      	cbnz	x23, 0x2940 <_hem_flush+0xbc>
+    293c:      	cbnz	x19, 0x2ae4 <_hem_flush+0x260>
+    2940:      	add	x11, x24, x8
+    2944:      	add	x8, x22, x9
+    2948:      	cbz	x25, 0x2960 <_hem_flush+0xdc>
+    294c:      	cmp	x22, x11
+    2950:      	b.hs	0x2960 <_hem_flush+0xdc>
+    2954:      	cmp	x24, x8
+    2958:      	b.hs	0x2960 <_hem_flush+0xdc>
+    295c:      	cbnz	x21, 0x2ae8 <_hem_flush+0x264>
+    2960:      	add	x9, x23, x10
+    2964:      	cbz	x19, 0x297c <_hem_flush+0xf8>
+    2968:      	cmp	x23, x11
+    296c:      	b.hs	0x297c <_hem_flush+0xf8>
+    2970:      	cmp	x24, x9
+    2974:      	b.hs	0x297c <_hem_flush+0xf8>
+    2978:      	cbnz	x21, 0x2aec <_hem_flush+0x268>
+    297c:      	cbz	x19, 0x2994 <_hem_flush+0x110>
+    2980:      	cmp	x23, x8
+    2984:      	b.hs	0x2994 <_hem_flush+0x110>
+    2988:      	cmp	x22, x9
+    298c:      	b.hs	0x2994 <_hem_flush+0x110>
+    2990:      	cbnz	x25, 0x2af0 <_hem_flush+0x26c>
+; poc/blood-core/hem.blood:72
+;     let lo = range[0]
+    2994:      	cbz	x25, 0x2abc <_hem_flush+0x238>
+    2998:      	cmp	x25, #0x1
+    299c:      	b.eq	0x2ac0 <_hem_flush+0x23c>
+    29a0:      	ldp	w9, w10, [x22]
+; poc/blood-core/hem.blood:74
+;     if lo >= hi { return 0u32 }
+    29a4:      	cmp	w9, w10
+    29a8:      	b.hs	0x2a44 <_hem_flush+0x1c0>
+    29ac:      	mov	x25, #0x0               ; =0
+; poc/blood-core/hem.blood:76
+;     for i in lo..hi {
+    29b0:      	cmp	x21, x9
+    29b4:      	csel	x1, x21, x9, hi
+    29b8:      	mov	x11, #-0xffffffff       ; =-4294967295
+    29bc:      	b	0x29d0 <_hem_flush+0x14c>
+    29c0:      	mov	w25, w14
+    29c4:      	add	x9, x9, #0x1
+; poc/blood-core/hem.blood:76
+;     for i in lo..hi {
+    29c8:      	cmp	x9, x10
+    29cc:      	b.eq	0x2a84 <_hem_flush+0x200>
+; poc/blood-core/hem.blood:77
+;         let word = dirty[i.to_u64()]
+    29d0:      	cmp	x9, x1
+    29d4:      	b.eq	0x2aac <_hem_flush+0x228>
+    29d8:      	ldr	w12, [x24, x9, lsl #2]
+; poc/blood-core/hem.blood:78
+;         if word != 0u32 {
+    29dc:      	cbz	w12, 0x29c4 <_hem_flush+0x140>
+; poc/blood-core/hem.blood:79
+;             dirty[i.to_u64()] = 0u32
+    29e0:      	str	wzr, [x24, x9, lsl #2]
+; poc/blood-core/hem.blood:81
+;             while w != 0u32 {
+    29e4:      	cmp	x19, x25
+    29e8:      	csel	x8, x19, x25, hi
+; poc/blood-core/hem.blood:83
+;                 out[n.to_u64()] = (i << 5u32) | bit
+    29ec:      	b.ls	0x2a30 <_hem_flush+0x1ac>
+    29f0:      	lsl	w13, w9, #5
+; poc/blood-core/hem.blood:81
+;             while w != 0u32 {
+    29f4:      	add	x14, x25, x11
+    29f8:      	sub	x15, x8, x25
+    29fc:      	add	x16, x23, x25, lsl #2
+; poc/blood-core/hem.blood:82
+;                 let bit = w.trailing_zeros()
+    2a00:      	rbit	w17, w12
+    2a04:      	clz	w17, w17
+; poc/blood-core/hem.blood:83
+;                 out[n.to_u64()] = (i << 5u32) | bit
+    2a08:      	orr	w17, w17, w13
+    2a0c:      	str	w17, [x16]
+; poc/blood-core/hem.blood:84
+;                 n += 1u32
+    2a10:      	cbz	x14, 0x2aa8 <_hem_flush+0x224>
+; poc/blood-core/hem.blood:85
+;                 w = w & (w - 1u32)
+    2a14:      	sub	w17, w12, #0x1
+    2a18:      	ands	w12, w17, w12
+; poc/blood-core/hem.blood:81
+;             while w != 0u32 {
+    2a1c:      	b.eq	0x29c0 <_hem_flush+0x13c>
+; poc/blood-core/hem.blood:83
+;                 out[n.to_u64()] = (i << 5u32) | bit
+    2a20:      	add	x16, x16, #0x4
+    2a24:      	add	x14, x14, #0x1
+    2a28:      	subs	x15, x15, #0x1
+    2a2c:      	b.ne	0x2a00 <_hem_flush+0x17c>
+    2a30:      	adrp	x0, 0x2000 <hem.main+0x1800>
+		0000000000002a30:  ARM64_RELOC_PAGE21	_.lsite_c53ebe6cd72b256f7b46a4ac9a600f83
+    2a34:      	add	x0, x0, #0x0
+		0000000000002a34:  ARM64_RELOC_PAGEOFF12	_.lsite_c53ebe6cd72b256f7b46a4ac9a600f83
+    2a38:      	mov	x1, x8
+    2a3c:      	mov	x2, x19
+    2a40:      	bl	0x2a40 <_hem_flush+0x1bc>
+		0000000000002a40:  ARM64_RELOC_BRANCH26	__blood_trap_bounds
+    2a44:      	mov	x25, #0x0               ; =0
+; poc/blood-core/hem.blood:70
+; @export("hem_flush")
+    2a48:      	add	x0, sp, #0x10
+    2a4c:      	bl	0x2a4c <_hem_flush+0x1c8>
+		0000000000002a4c:  ARM64_RELOC_BRANCH26	__blood_export_leave
+    2a50:      	ldr	x8, [sp, #0x8]
+    2a54:      	ldr	x9, [x20, #0x120]
+    2a58:      	cmp	x9, x8
+    2a5c:      	b.eq	0x2a64 <_hem_flush+0x1e0>
+    2a60:      	str	x8, [x20, #0x120]
+    2a64:      	mov	x0, x25
+    2a68:      	ldp	x29, x30, [sp, #0xb0]
+    2a6c:      	ldp	x20, x19, [sp, #0xa0]
+    2a70:      	ldp	x22, x21, [sp, #0x90]
+    2a74:      	ldp	x24, x23, [sp, #0x80]
+    2a78:      	ldp	x26, x25, [sp, #0x70]
+    2a7c:      	add	sp, sp, #0xc0
+    2a80:      	ret
+; poc/blood-core/hem.blood:89
+;     range[0] = std.u32.MAX
+    2a84:      	movi	d0, #0x000000ffffffff
+    2a88:      	str	d0, [x22]
+; poc/blood-core/hem.blood:70
+; @export("hem_flush")
+    2a8c:      	add	x0, sp, #0x10
+    2a90:      	bl	0x2a90 <_hem_flush+0x20c>
+		0000000000002a90:  ARM64_RELOC_BRANCH26	__blood_export_leave
+    2a94:      	ldr	x8, [sp, #0x8]
+    2a98:      	ldr	x9, [x20, #0x120]
+    2a9c:      	cmp	x9, x8
+    2aa0:      	b.ne	0x2a60 <_hem_flush+0x1dc>
+    2aa4:      	b	0x2a64 <_hem_flush+0x1e0>
+; poc/blood-core/hem.blood:84
+;                 n += 1u32
+    2aa8:      	bl	0x2aa8 <_hem_flush+0x224>
+		0000000000002aa8:  ARM64_RELOC_BRANCH26	_hem_flush.cold.3
+; poc/blood-core/hem.blood:77
+;         let word = dirty[i.to_u64()]
+    2aac:      	adrp	x0, 0x2000 <hem.main+0x1800>
+		0000000000002aac:  ARM64_RELOC_PAGE21	_.lsite_6c3939ecb65452afac187d06c6ff31e8
+    2ab0:      	add	x0, x0, #0x0
+		0000000000002ab0:  ARM64_RELOC_PAGEOFF12	_.lsite_6c3939ecb65452afac187d06c6ff31e8
+    2ab4:      	mov	x2, x21
+    2ab8:      	bl	0x2ab8 <_hem_flush+0x234>
+		0000000000002ab8:  ARM64_RELOC_BRANCH26	__blood_trap_bounds
+; poc/blood-core/hem.blood:72
+;     let lo = range[0]
+    2abc:      	bl	0x2abc <_hem_flush+0x238>
+		0000000000002abc:  ARM64_RELOC_BRANCH26	_hem_flush.cold.2
+; poc/blood-core/hem.blood:73
+;     let hi = range[1]
+    2ac0:      	bl	0x2ac0 <_hem_flush+0x23c>
+		0000000000002ac0:  ARM64_RELOC_BRANCH26	_hem_flush.cold.1
+; poc/blood-core/hem.blood:70
+; @export("hem_flush")
+    2ac4:      	bl	0x2ac4 <_hem_flush+0x240>
+		0000000000002ac4:  ARM64_RELOC_BRANCH26	_hem_flush.cold.15
+    2ac8:      	bl	0x2ac8 <_hem_flush+0x244>
+		0000000000002ac8:  ARM64_RELOC_BRANCH26	_hem_flush.cold.14
+    2acc:      	bl	0x2acc <_hem_flush+0x248>
+		0000000000002acc:  ARM64_RELOC_BRANCH26	_hem_flush.cold.13
+    2ad0:      	bl	0x2ad0 <_hem_flush+0x24c>
+		0000000000002ad0:  ARM64_RELOC_BRANCH26	_hem_flush.cold.12
+    2ad4:      	bl	0x2ad4 <_hem_flush+0x250>
+		0000000000002ad4:  ARM64_RELOC_BRANCH26	_hem_flush.cold.11
+    2ad8:      	bl	0x2ad8 <_hem_flush+0x254>
+		0000000000002ad8:  ARM64_RELOC_BRANCH26	_hem_flush.cold.10
+    2adc:      	bl	0x2adc <_hem_flush+0x258>
+		0000000000002adc:  ARM64_RELOC_BRANCH26	_hem_flush.cold.9
+    2ae0:      	bl	0x2ae0 <_hem_flush+0x25c>
+		0000000000002ae0:  ARM64_RELOC_BRANCH26	_hem_flush.cold.8
+    2ae4:      	bl	0x2ae4 <_hem_flush+0x260>
+		0000000000002ae4:  ARM64_RELOC_BRANCH26	_hem_flush.cold.7
+    2ae8:      	bl	0x2ae8 <_hem_flush+0x264>
+		0000000000002ae8:  ARM64_RELOC_BRANCH26	_hem_flush.cold.6
+    2aec:      	bl	0x2aec <_hem_flush+0x268>
+		0000000000002aec:  ARM64_RELOC_BRANCH26	_hem_flush.cold.5
+    2af0:      	bl	0x2af0 <_hem_flush+0x26c>
+		0000000000002af0:  ARM64_RELOC_BRANCH26	_hem_flush.cold.4

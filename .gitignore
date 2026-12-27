@@ -1,0 +1,8 @@
+.DS_Store
+.venv/
+vendor/
+node_modules/
+*.err
+poc/blood-core/hem_native
+poc/blood-core/.blood/
+poc/evidence/*-sm.png

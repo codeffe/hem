@@ -1,0 +1,158 @@
+profile hem.main  cpu=apple-arm64  mode=asm  def=8b15dd86  std=default (ok)
+asm: filter='hem_set'  matches=1  tool=llvm-objdump  source=lines  (aarch64-apple-darwin, 0 runs)
+
+ASM _hem_set  396B  [_hem_set]
+; hem_set():
+; poc/blood-core/hem.blood:8
+; @export("hem_set")
+    2e94:      	stp	x29, x30, [sp, #-0x10]!
+    2e98:      	mov	x29, sp
+    2e9c:      	lsr	x8, x1, #48
+    2ea0:      	cbnz	x8, 0x2ff0 <_hem_set+0x15c>
+    2ea4:      	lsl	x8, x1, #3
+    2ea8:      	cmn	x0, x8
+    2eac:      	b.hs	0x2ff4 <_hem_set+0x160>
+    2eb0:      	cbnz	x0, 0x2eb8 <_hem_set+0x24>
+    2eb4:      	cbnz	x1, 0x2ff8 <_hem_set+0x164>
+    2eb8:      	lsr	x9, x3, #48
+    2ebc:      	cbnz	x9, 0x2ffc <_hem_set+0x168>
+    2ec0:      	lsl	x9, x3, #2
+    2ec4:      	cmn	x2, x9
+    2ec8:      	b.hs	0x3000 <_hem_set+0x16c>
+    2ecc:      	cbnz	x2, 0x2ed4 <_hem_set+0x40>
+    2ed0:      	cbnz	x3, 0x3004 <_hem_set+0x170>
+    2ed4:      	lsr	x10, x5, #48
+    2ed8:      	cbnz	x10, 0x3008 <_hem_set+0x174>
+    2edc:      	lsl	x10, x5, #2
+    2ee0:      	cmn	x4, x10
+    2ee4:      	b.hs	0x300c <_hem_set+0x178>
+    2ee8:      	cbnz	x4, 0x2ef0 <_hem_set+0x5c>
+    2eec:      	cbnz	x5, 0x3010 <_hem_set+0x17c>
+    2ef0:      	add	x11, x0, x8
+    2ef4:      	add	x8, x2, x9
+    2ef8:      	cbz	x3, 0x2f10 <_hem_set+0x7c>
+    2efc:      	cmp	x2, x11
+    2f00:      	b.hs	0x2f10 <_hem_set+0x7c>
+    2f04:      	cmp	x0, x8
+    2f08:      	b.hs	0x2f10 <_hem_set+0x7c>
+    2f0c:      	cbnz	x1, 0x3014 <_hem_set+0x180>
+    2f10:      	add	x9, x4, x10
+    2f14:      	cbz	x5, 0x2f2c <_hem_set+0x98>
+    2f18:      	cmp	x4, x11
+    2f1c:      	b.hs	0x2f2c <_hem_set+0x98>
+    2f20:      	cmp	x0, x9
+    2f24:      	b.hs	0x2f2c <_hem_set+0x98>
+    2f28:      	cbnz	x1, 0x3018 <_hem_set+0x184>
+    2f2c:      	cbz	x5, 0x2f44 <_hem_set+0xb0>
+    2f30:      	cmp	x4, x8
+    2f34:      	b.hs	0x2f44 <_hem_set+0xb0>
+    2f38:      	cmp	x2, x9
+    2f3c:      	b.hs	0x2f44 <_hem_set+0xb0>
+    2f40:      	cbnz	x3, 0x301c <_hem_set+0x188>
+; poc/blood-core/hem.blood:10
+;     let idx = sig.to_u64()
+    2f44:      	mov	w8, w6
+; poc/blood-core/hem.blood:11
+;     if values[idx] == v { return 0u32 }
+    2f48:      	cmp	x1, x8
+    2f4c:      	b.ls	0x2fc4 <_hem_set+0x130>
+    2f50:      	ldr	d1, [x0, x8, lsl #3]
+    2f54:      	fcmp	d1, d0
+    2f58:      	b.ne	0x2f64 <_hem_set+0xd0>
+    2f5c:      	mov	w0, #0x0                ; =0
+; poc/blood-core/hem.blood:11
+;     if values[idx] == v { return 0u32 }
+    2f60:      	b	0x2fbc <_hem_set+0x128>
+; poc/blood-core/hem.blood:12
+;     values[idx] = v
+    2f64:      	str	d0, [x0, x8, lsl #3]
+; poc/blood-core/hem.blood:13
+;     let word = sig >> 5
+    2f68:      	lsr	w1, w6, #5
+; poc/blood-core/hem.blood:14
+;     dirty[word.to_u64()] = dirty[word.to_u64()] | (1u32 << (sig & 31u32))
+    2f6c:      	cmp	x3, x1
+    2f70:      	b.ls	0x2fd8 <_hem_set+0x144>
+    2f74:      	mov	w8, #0x1                ; =1
+; poc/blood-core/hem.blood:14
+;     dirty[word.to_u64()] = dirty[word.to_u64()] | (1u32 << (sig & 31u32))
+    2f78:      	lsl	w8, w8, w6
+    2f7c:      	ldr	w9, [x2, x1, lsl #2]
+    2f80:      	orr	w8, w9, w8
+    2f84:      	str	w8, [x2, x1, lsl #2]
+; poc/blood-core/hem.blood:15
+;     if word < range[0] { range[0] = word }
+    2f88:      	cbz	x5, 0x2fe8 <_hem_set+0x154>
+    2f8c:      	ldr	w8, [x4]
+    2f90:      	cmp	w1, w8
+    2f94:      	b.hs	0x2f9c <_hem_set+0x108>
+    2f98:      	str	w1, [x4]
+; poc/blood-core/hem.blood:17
+;     if next > range[1] { range[1] = next }
+    2f9c:      	cmp	x5, #0x1
+    2fa0:      	b.eq	0x2fec <_hem_set+0x158>
+    2fa4:      	ldr	w8, [x4, #0x4]
+    2fa8:      	cmp	w1, w8
+    2fac:      	b.lo	0x2fb8 <_hem_set+0x124>
+    2fb0:      	add	w8, w1, #0x1
+; poc/blood-core/hem.blood:17
+;     if next > range[1] { range[1] = next }
+    2fb4:      	str	w8, [x4, #0x4]
+    2fb8:      	mov	w0, #0x1                ; =1
+; poc/blood-core/hem.blood:8
+; @export("hem_set")
+    2fbc:      	ldp	x29, x30, [sp], #0x10
+    2fc0:      	ret
+; poc/blood-core/hem.blood:11
+;     if values[idx] == v { return 0u32 }
+    2fc4:      	adrp	x0, 0x2000 <hem.main+0x1800>
+		0000000000002fc4:  ARM64_RELOC_PAGE21	_.lsite_1869725825e9c6ef5075d71549b8deca
+    2fc8:      	add	x0, x0, #0x0
+		0000000000002fc8:  ARM64_RELOC_PAGEOFF12	_.lsite_1869725825e9c6ef5075d71549b8deca
+    2fcc:      	mov	x2, x1
+    2fd0:      	mov	x1, x8
+    2fd4:      	bl	0x2fd4 <_hem_set+0x140>
+		0000000000002fd4:  ARM64_RELOC_BRANCH26	__blood_trap_bounds
+; poc/blood-core/hem.blood:14
+;     dirty[word.to_u64()] = dirty[word.to_u64()] | (1u32 << (sig & 31u32))
+    2fd8:      	adrp	x0, 0x2000 <hem.main+0x1800>
+		0000000000002fd8:  ARM64_RELOC_PAGE21	_.lsite_4e2955236834c862ec8f174cc603c03f
+    2fdc:      	add	x0, x0, #0x0
+		0000000000002fdc:  ARM64_RELOC_PAGEOFF12	_.lsite_4e2955236834c862ec8f174cc603c03f
+    2fe0:      	mov	x2, x3
+    2fe4:      	bl	0x2fe4 <_hem_set+0x150>
+		0000000000002fe4:  ARM64_RELOC_BRANCH26	__blood_trap_bounds
+; poc/blood-core/hem.blood:15
+;     if word < range[0] { range[0] = word }
+    2fe8:      	bl	0x2fe8 <_hem_set+0x154>
+		0000000000002fe8:  ARM64_RELOC_BRANCH26	_hem_set.cold.2
+; poc/blood-core/hem.blood:17
+;     if next > range[1] { range[1] = next }
+    2fec:      	bl	0x2fec <_hem_set+0x158>
+		0000000000002fec:  ARM64_RELOC_BRANCH26	_hem_set.cold.1
+; poc/blood-core/hem.blood:8
+; @export("hem_set")
+    2ff0:      	bl	0x2ff0 <_hem_set+0x15c>
+		0000000000002ff0:  ARM64_RELOC_BRANCH26	_hem_set.cold.14
+    2ff4:      	bl	0x2ff4 <_hem_set+0x160>
+		0000000000002ff4:  ARM64_RELOC_BRANCH26	_hem_set.cold.13
+    2ff8:      	bl	0x2ff8 <_hem_set+0x164>
+		0000000000002ff8:  ARM64_RELOC_BRANCH26	_hem_set.cold.12
+    2ffc:      	bl	0x2ffc <_hem_set+0x168>
+		0000000000002ffc:  ARM64_RELOC_BRANCH26	_hem_set.cold.11
+    3000:      	bl	0x3000 <_hem_set+0x16c>
+		0000000000003000:  ARM64_RELOC_BRANCH26	_hem_set.cold.10
+    3004:      	bl	0x3004 <_hem_set+0x170>
+		0000000000003004:  ARM64_RELOC_BRANCH26	_hem_set.cold.9
+    3008:      	bl	0x3008 <_hem_set+0x174>
+		0000000000003008:  ARM64_RELOC_BRANCH26	_hem_set.cold.8
+    300c:      	bl	0x300c <_hem_set+0x178>
+		000000000000300c:  ARM64_RELOC_BRANCH26	_hem_set.cold.7
+    3010:      	bl	0x3010 <_hem_set+0x17c>
+		0000000000003010:  ARM64_RELOC_BRANCH26	_hem_set.cold.6
+    3014:      	bl	0x3014 <_hem_set+0x180>
+		0000000000003014:  ARM64_RELOC_BRANCH26	_hem_set.cold.5
+    3018:      	bl	0x3018 <_hem_set+0x184>
+		0000000000003018:  ARM64_RELOC_BRANCH26	_hem_set.cold.4
+    301c:      	bl	0x301c <_hem_set+0x188>
+		000000000000301c:  ARM64_RELOC_BRANCH26	_hem_set.cold.3

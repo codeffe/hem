@@ -1,0 +1,342 @@
+namespace hem
+
+// HEM core: flat-array reactive cells + dirty bitset + keyed-list LIS.
+// One signal maps to one DOM text binding in this POC (grid of cells).
+// values[i] = cell value, dirty bit i = cell i changed since last flush.
+
+/// Set one cell. Returns 1 if the value changed, 0 if it was a no-op.
+@export("hem_set")
+pub fn set(mut values: [f64], mut dirty: [u32], mut range: [u32], sig: u32, v: f64) -> u32 {
+    let idx = sig.to_u64()
+    if values[idx] == v { return 0u32 }
+    values[idx] = v
+    let word = sig >> 5
+    dirty[word.to_u64()] = dirty[word.to_u64()] | (1u32 << (sig & 31u32))
+    if word < range[0] { range[0] = word }
+    let next = word + 1u32
+    if next > range[1] { range[1] = next }
+    1u32
+}
+
+/// Add `delta` to cells [base, base+count) and mark their dirty bits as one range.
+@export("hem_bump")
+pub fn bump(mut values: [f64], mut dirty: [u32], mut range: [u32], base: u32, count: u32, delta: f64) -> u32 {
+    if count == 0u32 { return 0u32 }
+    for i in 0..count {
+        let idx = (base + i).to_u64()
+        values[idx] = values[idx] + delta
+    }
+    let first = base >> 5
+    let last = (base + count - 1u32) >> 5
+    let end_bit = (base + count) & 31u32
+    for w in first..=last {
+        let mask = std.u32.MAX
+        if w == first { mask = mask << (base & 31u32) }
+        if w == last && end_bit != 0u32 { mask = mask & ((1u32 << end_bit) - 1u32) }
+        dirty[w.to_u64()] = dirty[w.to_u64()] | mask
+    }
+    if first < range[0] { range[0] = first }
+    let hi = last + 1u32
+    if hi > range[1] { range[1] = hi }
+    count
+}
+
+/// Copy values[src] into cells [dst_base, dst_base+count) and mark them dirty.
+/// One source value -> a contiguous run of bound DOM cells (fan-out / context).
+@export("hem_broadcast")
+pub fn broadcast(mut values: [f64], mut dirty: [u32], mut range: [u32], src: u32, dst_base: u32, count: u32) -> u32 {
+    if count == 0u32 { return 0u32 }
+    let v = values[src.to_u64()]
+    for i in 0..count {
+        values[(dst_base + i).to_u64()] = v
+    }
+    let first = dst_base >> 5
+    let last = (dst_base + count - 1u32) >> 5
+    let end_bit = (dst_base + count) & 31u32
+    for w in first..=last {
+        let mask = std.u32.MAX
+        if w == first { mask = mask << (dst_base & 31u32) }
+        if w == last && end_bit != 0u32 { mask = mask & ((1u32 << end_bit) - 1u32) }
+        dirty[w.to_u64()] = dirty[w.to_u64()] | mask
+    }
+    if first < range[0] { range[0] = first }
+    let hi = last + 1u32
+    if hi > range[1] { range[1] = hi }
+    count
+}
+
+/// Drain dirty bits word by word, lowest bit first; clear touched words + range.
+/// `out` must have room for every cell id. Returns number of dirty ids written.
+@export("hem_flush")
+pub fn flush(mut dirty: [u32], mut range: [u32], mut out: [u32]) -> u32 {
+    let lo = range[0]
+    let hi = range[1]
+    if lo >= hi { return 0u32 }
+    let n: u32 = 0u32
+    for i in lo..hi {
+        let word = dirty[i.to_u64()]
+        if word != 0u32 {
+            dirty[i.to_u64()] = 0u32
+            let w = word
+            while w != 0u32 {
+                let bit = w.trailing_zeros()
+                out[n.to_u64()] = (i << 5u32) | bit
+                n += 1u32
+                w = w & (w - 1u32)
+            }
+        }
+    }
+    range[0] = std.u32.MAX
+    range[1] = 0u32
+    n
+}
+
+/// Keyed-list reconciliation for dense keys (0 <= key < old_pos.len()).
+/// Writes keep[j] = 1 when new_keys[j] is in the LIS (node stays in place),
+/// 0 when it must move (or is new, seq == -1). Returns LIS length.
+/// old_pos must be filled with -1 before first call; it is left filled with -1.
+@export("hem_lis")
+pub fn lis(
+    old_keys: [i32],
+    new_keys: [i32],
+    mut old_pos: [i32],
+    mut seq: [i32],
+    mut tails: [i32],
+    mut parent: [i32],
+    mut keep: [u8],
+) -> u32 {
+    let n_old = old_keys.len().to_u32()
+    let n_new = new_keys.len().to_u32()
+    for i in 0..n_old {
+        old_pos[old_keys[i.to_u64()].to_u64()] = i.to_i32()
+    }
+    for j in 0..n_new {
+        seq[j.to_u64()] = old_pos[new_keys[j.to_u64()].to_u64()]
+    }
+    for i in 0..n_old {
+        old_pos[old_keys[i.to_u64()].to_u64()] = -1i32
+    }
+    for j in 0..n_new {
+        let jj = j.to_u64()
+        keep[jj] = 0u8
+        parent[jj] = -1i32
+    }
+    let len: u32 = 0u32
+    for j in 0..n_new {
+        let jj = j.to_u64()
+        let v = seq[jj]
+        if v >= 0i32 {
+            let lo: u32 = 0u32
+            let hi: u32 = len
+            while lo < hi {
+                let mid = (lo + hi) >> 1u32
+                let tv = seq[tails[mid.to_u64()].to_u64()]
+                if tv < v { lo = mid + 1u32 } else { hi = mid }
+            }
+            if lo > 0u32 { parent[jj] = tails[(lo - 1u32).to_u64()] }
+            tails[lo.to_u64()] = j.to_i32()
+            if lo == len { len += 1u32 }
+        }
+    }
+    if len > 0u32 {
+        let k = tails[(len - 1u32).to_u64()]
+        while k >= 0i32 {
+            keep[k.to_u64()] = 1u8
+            k = parent[k.to_u64()]
+        }
+    }
+    len
+}
+
+priv fn out(s: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out(s)?
+}
+
+/// Native microbenchmark driver (not used by the wasm build).
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let sizes: [u32; 4] = [10u32, 16u32, 20u32, 24u32]
+    let iters: u64 = 2_000_000u64
+    for shift in sizes {
+        let n = 1u32 << shift
+        let words = (n + 31u32) >> 5u32
+        let values = Vec.filled<f64>(n.to_u64(), 0.0)
+        let dirty = Vec.filled<u32>(words.to_u64(), 0u32)
+        let outv = Vec.filled<u32>(1u64, 0u32)
+        let range = Vec.filled<u32>(2u64, 0u32)
+        range[0] = std.u32.MAX
+        let mask = n - 1u32
+        let x: u32 = 0x12345678u32
+        let check: u64 = 0u64
+        let t0 = std.perf.now_ns()
+        for i in 0..iters {
+            x = x.wrapping_mul(1664525u32).wrapping_add(1013904223u32)
+            let sig = (x >> 8u32) & mask
+            check += set(mut values, mut dirty, mut range, sig, i.to_f64()).to_u64()
+            check += flush(mut dirty, mut range, mut outv).to_u64()
+        }
+        let dt = std.perf.now_ns() - t0
+        let ps = (dt * 1000u64) / iters
+        out("sparse set+flush  N=$n  ${ps} ps/iter  check=$check\n")?
+    }
+
+    let bsizes: [u32; 4] = [10u32, 14u32, 16u32, 20u32]
+    for shift in bsizes {
+        let n = 1u32 << shift
+        let words = (n + 31u32) >> 5u32
+        let values = Vec.filled<f64>(n.to_u64(), 0.0)
+        let dirty = Vec.filled<u32>(words.to_u64(), 0u32)
+        let outv = Vec.filled<u32>(n.to_u64(), 0u32)
+        let range = Vec.filled<u32>(2u64, 0u32)
+        range[0] = std.u32.MAX
+        let reps: u32 = if shift <= 14u32 { 2000u32 } else if shift <= 16u32 { 500u32 } else { 50u32 }
+        let check: u64 = 0u64
+        let t0 = std.perf.now_ns()
+        for r in 0..reps {
+            check += bump(mut values, mut dirty, mut range, 0u32, n, 1.0).to_u64()
+            check += flush(mut dirty, mut range, mut outv).to_u64()
+        }
+        let dt = std.perf.now_ns() - t0
+        let cells = reps.to_u64() * n.to_u64()
+        let ps = (dt * 1000u64) / cells
+        out("dense bump+flush  N=$n  ${ps} ps/cell  check=$check\n")?
+    }
+
+    let lsizes: [u32; 4] = [1024u32, 10000u32, 100000u32, 1000000u32]
+    for n in lsizes {
+        let old_keys = Vec.with_capacity<i32>(n.to_u64())
+        let new_keys = Vec.with_capacity<i32>(n.to_u64())
+        for i in 0..n {
+            old_keys.push(i.to_i32())
+            new_keys.push((n - 1u32 - i).to_i32())
+        }
+        let old_pos = Vec.filled<i32>(n.to_u64(), -1i32)
+        let seq = Vec.filled<i32>(n.to_u64(), 0i32)
+        let tails = Vec.filled<i32>(n.to_u64(), 0i32)
+        let parent = Vec.filled<i32>(n.to_u64(), 0i32)
+        let keep = Vec.filled<u8>(n.to_u64(), 0u8)
+        let reps: u32 = if n <= 1024u32 { 2000u32 } else if n <= 10000u32 { 500u32 } else if n <= 100000u32 { 50u32 } else { 5u32 }
+        let check: u64 = 0u64
+        let t0 = std.perf.now_ns()
+        for r in 0..reps {
+            check += lis(old_keys, new_keys, mut old_pos, mut seq, mut tails, mut parent, mut keep).to_u64()
+        }
+        let dt = std.perf.now_ns() - t0
+        let items = reps.to_u64() * n.to_u64()
+        let ps = (dt * 1000u64) / items
+        out("LIS reverse      N=$n  ${ps} ps/item  lislen=$check\n")?
+    }
+
+    // Shuffled permutation: LIS ~ 2*sqrt(N), binary search over ~sqrt(N) tails.
+    let ssizes: [u32; 3] = [1024u32, 10000u32, 100000u32]
+    for n in ssizes {
+        let old_keys = Vec.with_capacity<i32>(n.to_u64())
+        let new_keys = Vec.with_capacity<i32>(n.to_u64())
+        for i in 0..n {
+            old_keys.push(i.to_i32())
+            new_keys.push(i.to_i32())
+        }
+        let seed: u32 = 0x12345678u32
+        let k: u32 = n - 1u32
+        while k > 0u32 {
+            seed = std.u32.wrapping_mul(seed, 1664525u32).wrapping_add(1013904223u32)
+            let j = ((seed >> 8u32).to_u64() % (k + 1u32).to_u64()).to_u32()
+            let t = new_keys[k.to_u64()]
+            new_keys[k.to_u64()] = new_keys[j.to_u64()]
+            new_keys[j.to_u64()] = t
+            k -= 1u32
+        }
+        let old_pos = Vec.filled<i32>(n.to_u64(), -1i32)
+        let seq = Vec.filled<i32>(n.to_u64(), 0i32)
+        let tails = Vec.filled<i32>(n.to_u64(), 0i32)
+        let parent = Vec.filled<i32>(n.to_u64(), 0i32)
+        let keep = Vec.filled<u8>(n.to_u64(), 0u8)
+        let reps: u32 = if n <= 1024u32 { 2000u32 } else if n <= 10000u32 { 200u32 } else { 20u32 }
+        let check: u64 = 0u64
+        let t0 = std.perf.now_ns()
+        for r in 0..reps {
+            check += lis(old_keys, new_keys, mut old_pos, mut seq, mut tails, mut parent, mut keep).to_u64()
+        }
+        let dt = std.perf.now_ns() - t0
+        let items = reps.to_u64() * n.to_u64()
+        let ps = (dt * 1000u64) / items
+        out("LIS shuffle      N=$n  ${ps} ps/item  lislen=$check\n")?
+    }
+}
+
+test "set and flush one cell" {
+    let values = Vec.filled<f64>(64u64, 0.0)
+    let dirty = Vec.filled<u32>(2u64, 0u32)
+    let range = Vec.filled<u32>(2u64, 0u32)
+    range[0] = std.u32.MAX
+    let outv = Vec.filled<u32>(64u64, 0u32)
+    assert set(mut values, mut dirty, mut range, 7u32, 42.5f64) == 1u32
+    assert set(mut values, mut dirty, mut range, 7u32, 42.5f64) == 0u32
+    assert values[7u64] == 42.5f64
+    let n = flush(mut dirty, mut range, mut outv)
+    assert n == 1u32
+    assert outv[0u64] == 7u32
+    assert flush(mut dirty, mut range, mut outv) == 0u32
+}
+
+test "bump marks a range across words" {
+    let n = 100u32
+    let values = Vec.filled<f64>(100u64, 0.0)
+    let dirty = Vec.filled<u32>(4u64, 0u32)
+    let range = Vec.filled<u32>(2u64, 0u32)
+    range[0] = std.u32.MAX
+    let outv = Vec.filled<u32>(100u64, 0u32)
+    assert bump(mut values, mut dirty, mut range, 30u32, 40u32, 1.5f64) == 40u32
+    assert values[30u64] == 1.5f64
+    assert values[69u64] == 1.5f64
+    assert values[29u64] == 0.0f64
+    let got = flush(mut dirty, mut range, mut outv)
+    assert got == 40u32
+    assert outv[0u64] == 30u32
+    assert outv[39u64] == 69u32
+    assert outv[40u64] == 0u32
+}
+
+test "broadcast copies one value to a range" {
+    let values = Vec.filled<f64>(100u64, 0.0)
+    let dirty = Vec.filled<u32>(4u64, 0u32)
+    let range = Vec.filled<u32>(2u64, 0u32)
+    range[0] = std.u32.MAX
+    let outv = Vec.filled<u32>(100u64, 0u32)
+    values[3u64] = 7.25f64
+    assert broadcast(mut values, mut dirty, mut range, 3u32, 40u32, 50u32) == 50u32
+    assert values[40u64] == 7.25f64
+    assert values[89u64] == 7.25f64
+    assert values[39u64] == 0.0f64
+    assert values[90u64] == 0.0f64
+    let got = flush(mut dirty, mut range, mut outv)
+    assert got == 50u32
+    assert outv[0u64] == 40u32
+    assert outv[49u64] == 89u32
+}
+
+test "lis keeps the longest increasing subsequence" {
+    let old_keys = Vec.filled<i32>(8u64, 0i32)
+    let new_keys = Vec.filled<i32>(8u64, 0i32)
+    for i in 0..8u32 {
+        old_keys[i.to_u64()] = i.to_i32()
+    }
+    // new order: 0,2,3,4,5,6,7,1 -> LIS = 0,2,3,4,5,6,7 (len 7), only key 1 moves
+    new_keys[0u64] = 0i32
+    new_keys[1u64] = 2i32
+    new_keys[2u64] = 3i32
+    new_keys[3u64] = 4i32
+    new_keys[4u64] = 5i32
+    new_keys[5u64] = 6i32
+    new_keys[6u64] = 7i32
+    new_keys[7u64] = 1i32
+    let old_pos = Vec.filled<i32>(8u64, -1i32)
+    let seq = Vec.filled<i32>(8u64, 0i32)
+    let tails = Vec.filled<i32>(8u64, 0i32)
+    let parent = Vec.filled<i32>(8u64, 0i32)
+    let keep = Vec.filled<u8>(8u64, 0u8)
+    let len = lis(old_keys, new_keys, mut old_pos, mut seq, mut tails, mut parent, mut keep)
+    assert len == 7u32
+    assert keep[7u64] == 0u8
+    assert keep[6u64] == 1u8
+    assert old_pos[1u64] == -1i32
+}

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HEM — no virtual DOM, no fibers</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header>
+    <h1>HEM</h1>
+    <p class="tag">fine-grained UI runtime · Blood → wasm32 · values in linear memory · dirty bitmap drained with <code>ctz</code> · keyed moves by LIS</p>
+    <div class="stats">
+      <span>0 VDOM</span><span>0 fibers</span><span>0 per-update allocs</span><span id="wasm-size">hem.wasm</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="demo">
+      <div class="card">
+        <h2>HEM</h2>
+        <div class="controls">
+          <button id="hem-bulk">bump all +1</button>
+          <button id="hem-single">single row</button>
+          <button id="hem-rev">reverse</button>
+          <button id="hem-shuf">shuffle</button>
+          <span class="timing" id="hem-time">—</span>
+        </div>
+        <div class="scroll"><div id="hem-demo"></div></div>
+        <div class="counter">counter (signal 0): <button id="counter-btn">+1</button> <output id="counter-out">0</output></div>
+      </div>
+
+      <div class="card">
+        <h2>React 19.3.1 <small>memo rows · production build</small></h2>
+        <div class="controls">
+          <button id="react-bulk">bump all +1</button>
+          <button id="react-single">single row</button>
+          <button id="react-rev">reverse</button>
+          <button id="react-shuf">shuffle</button>
+          <span class="timing" id="react-time">—</span>
+        </div>
+        <div class="scroll"><div id="react-demo"></div></div>
+      </div>
+    </section>
+
+    <section class="bench">
+      <h2>Benchmark</h2>
+      <div class="controls">
+        <label>rows <select id="bench-n"><option>1000</option><option>5000</option><option selected>10000</option></select></label>
+        <button id="bench-run">run benchmark</button>
+        <span id="bench-status"></span>
+      </div>
+      <div id="bench-out"></div>
+    </section>
+  </main>
+
+  <div id="bench-hem" class="offscreen" aria-hidden="true"></div>
+  <div id="bench-react" class="offscreen" aria-hidden="true"></div>
+
+  <template id="row-template"><tr><td class="c-id"></td><td class="c-name"></td><td class="c-price"></td></tr></template>
+
+  <script type="module" src="./react_bundle.js"></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

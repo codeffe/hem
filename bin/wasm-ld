@@ -1,0 +1,19 @@
+#!/bin/sh
+# Blood needs wasm-ld for wasm32-unknown-unknown builds. This wraps the LLD
+# bundled in zig (`zig wasm-ld`). Set BLOOD_ZIG, or have zig on PATH, or keep
+# the ziglang PyPI wheel in ../.venv.
+here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ZIG="${BLOOD_ZIG:-}"
+if [ -z "$ZIG" ]; then
+  for z in "$here"/.venv/lib/python*/site-packages/ziglang/zig; do
+    if [ -x "$z" ]; then ZIG="$z"; break; fi
+  done
+fi
+if [ -z "$ZIG" ] && command -v zig >/dev/null 2>&1; then
+  ZIG=$(command -v zig)
+fi
+if [ -z "$ZIG" ]; then
+  echo "bin/wasm-ld: set BLOOD_ZIG to a zig binary (provides 'zig wasm-ld')" >&2
+  exit 127
+fi
+exec "$ZIG" wasm-ld "$@"

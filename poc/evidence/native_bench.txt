@@ -1,0 +1,15 @@
+sparse set+flush  N=1024  4957 ps/iter  check=3999998
+sparse set+flush  N=65536  4832 ps/iter  check=3999998
+sparse set+flush  N=1048576  6904 ps/iter  check=3999998
+sparse set+flush  N=16777216  18766 ps/iter  check=3999998
+dense bump+flush  N=1024  842 ps/cell  check=4096000
+dense bump+flush  N=16384  733 ps/cell  check=65536000
+dense bump+flush  N=65536  661 ps/cell  check=65536000
+dense bump+flush  N=1048576  685 ps/cell  check=104857600
+LIS reverse      N=1024  4105 ps/item  lislen=2000
+LIS reverse      N=10000  3619 ps/item  lislen=500
+LIS reverse      N=100000  4396 ps/item  lislen=50
+LIS reverse      N=1000000  4170 ps/item  lislen=5
+LIS shuffle      N=1024  17025 ps/item  lislen=116000
+LIS shuffle      N=10000  22527 ps/item  lislen=39400
+LIS shuffle      N=100000  27995 ps/item  lislen=12320

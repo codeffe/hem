@@ -1,0 +1,16 @@
+sparse set+flush (random cell, ns/iter)
+N=     1024  wasm 12.92 ns  js 4.23 ns  ratio 0.33x
+N=    65536  wasm 11.72 ns  js 6.68 ns  ratio 0.57x
+N=  1048576  wasm 15.25 ns  js 9.32 ns  ratio 0.61x
+N= 16777216  wasm 35.48 ns  js 26.87 ns  ratio 0.76x
+dense bump+flush (ns/cell)
+N=     1024  wasm 0.569 ns  js 0.909 ns  ratio 1.60x
+N=    65536  wasm 0.554 ns  js 1.261 ns  ratio 2.28x
+N=  1048576  wasm 0.556 ns  js 1.140 ns  ratio 2.05x
+LIS (ns/item)
+N=   1024 shuffle  wasm 23.15 ns  js 8.00 ns  ratio 0.35x
+N=   1024 reverse  wasm 2.71 ns  js 4.50 ns  ratio 1.66x
+N=  10000 shuffle  wasm 30.63 ns  js 15.88 ns  ratio 0.52x
+N=  10000 reverse  wasm 2.86 ns  js 4.49 ns  ratio 1.57x
+N= 100000 shuffle  wasm 38.23 ns  js 32.26 ns  ratio 0.84x
+N= 100000 reverse  wasm 2.91 ns  js 4.46 ns  ratio 1.53x

@@ -1,0 +1,5 @@
+Package {
+    name: "hem"
+    entry: "hem.main"
+    ffi: Ffi { symbols: ["hem_*"] }
+}

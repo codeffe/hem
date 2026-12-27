@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HEM — React feature map benchmarks</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header>
+    <h1>HEM <span class="sub">feature map</span></h1>
+    <p class="tag">React 19 feature areas mapped to HEM equivalents, with DOM-parity checks and per-feature timing.</p>
+  </header>
+  <main>
+    <section class="bench">
+      <div class="controls">
+        <label>rows <select id="feature-n"><option>1000</option><option>5000</option><option selected>10000</option></select></label>
+        <button id="feature-run">run feature suite</button>
+        <span id="feature-status"></span>
+      </div>
+      <div id="feature-out"></div>
+    </section>
+  </main>
+  <div id="bench-hem" class="offscreen" aria-hidden="true"></div>
+  <div id="bench-react" class="offscreen" aria-hidden="true"></div>
+  <div id="feature-roots" class="offscreen" aria-hidden="true"></div>
+  <template id="row-template"><tr><td class="c-id"></td><td class="c-name"></td><td class="c-price"></td></tr></template>
+  <script type="module" src="./react_bundle.js"></script>
+  <script type="module" src="./features.js"></script>
+</body>
+</html>

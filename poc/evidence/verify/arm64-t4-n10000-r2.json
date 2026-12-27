@@ -1,0 +1,97 @@
+{
+  "n": 10000,
+  "base": {
+    "n": 10000,
+    "mount": {
+      "hem": 56.099999994039536,
+      "react": 93.3999999910593
+    },
+    "ops": {
+      "bulk +1 all": {
+        "hem": 2.0999999990065894,
+        "react": 31.900000005960464
+      },
+      "single row": {
+        "hem": 0.00029296875194025535,
+        "react": 6.800000011920929
+      },
+      "reverse": {
+        "hem": 9.599999994039536,
+        "react": 1240
+      },
+      "shuffle": {
+        "hem": 12.200000002980232,
+        "react": 464.59999999403954
+      }
+    },
+    "core": {
+      "singleMs": 0.000041232639018239244,
+      "bulkMs": 0.020286885258115707,
+      "bulkNsPerCell": 2.028688525811571,
+      "reorderMs": 1.2,
+      "reorderNsPerItem": 120,
+      "initMs": null
+    },
+    "check": {
+      "ok": true,
+      "n": 128,
+      "checksum": 18441,
+      "firstIds": [
+        59,
+        54,
+        9,
+        44,
+        17
+      ]
+    }
+  },
+  "store": {
+    "hemMs": 0.0002766927088183972,
+    "reactStoreMs": 1.5250000022351742,
+    "speedup": 5511.5294101807485,
+    "verify": true
+  },
+  "features": {
+    "derived": {
+      "hemMs": 0.00028125000031044083,
+      "reactMs": 0.004261363636363636,
+      "speedup": 15.151515134791065,
+      "verify": true
+    },
+    "context": {
+      "consumers": 2000,
+      "hemMs": 0.20625000027939677,
+      "reactMs": 2.7000000029802322,
+      "speedup": 13.09090908762509,
+      "verify": true
+    },
+    "attr": {
+      "rows": 5000,
+      "hemMs": 1.4166666666666667,
+      "reactMs": 15.099999994039536,
+      "speedup": 10.658823525204378,
+      "verify": true
+    },
+    "list": {
+      "base": 2000,
+      "extra": 500,
+      "hemMs": 1.3900000005960464,
+      "reactMs": 5,
+      "speedup": 3.5971223006157897,
+      "verify": true
+    },
+    "effect": {
+      "rows": 1000,
+      "hemMs": 0.4649999998509884,
+      "reactMs": 4,
+      "speedup": 8.602150540391012,
+      "verify": true
+    },
+    "click": {
+      "hemMs": 0.003048155739231676,
+      "reactMs": 0.017812500009313226,
+      "speedup": 5.843697479119974,
+      "verify": true
+    }
+  }
+}

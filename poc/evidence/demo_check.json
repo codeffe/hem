@@ -1,0 +1,31 @@
+{
+  "ok": true,
+  "counter": "3",
+  "bulk": {
+    "len": 2000,
+    "hash": 901489400,
+    "first": "144,144,item-40,149",
+    "last": "797,797,item-m5,123"
+  },
+  "single": {
+    "len": 2000,
+    "hash": 1426781646,
+    "first": "0,0,item-0,101",
+    "last": "1999,1999,item-1jj,160"
+  },
+  "rev": {
+    "len": 2000,
+    "hash": 1508887124,
+    "first": "1999,1999,item-1jj,160",
+    "last": "0,0,item-0,101"
+  },
+  "shuf": {
+    "len": 2000,
+    "hash": 3193741040,
+    "first": "144,144,item-40,148",
+    "last": "797,797,item-m5,122"
+  },
+  "hemInitMs": 1.2000000029802322,
+  "timingHem": "0.60 ms",
+  "timingReact": "3.70 ms"
+}
