@@ -25,7 +25,7 @@
     "first": "144,144,item-40,148",
     "last": "797,797,item-m5,122"
   },
-  "hemInitMs": 1.2000000029802322,
+  "hemInitMs": 0.9000000059604645,
   "timingHem": "0.60 ms",
-  "timingReact": "3.70 ms"
+  "timingReact": "2.70 ms"
 }

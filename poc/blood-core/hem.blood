@@ -65,6 +65,17 @@ pub fn broadcast(mut values: [f64], mut dirty: [u32], mut range: [u32], src: u32
     count
 }
 
+/// Mark one binding/dirty bit without touching a value (DOM bindings live in JS).
+@export("hem_mark")
+pub fn mark(mut dirty: [u32], mut range: [u32], id: u32) -> u32 {
+    let word = id >> 5
+    dirty[word.to_u64()] = dirty[word.to_u64()] | (1u32 << (id & 31u32))
+    if word < range[0] { range[0] = word }
+    let hi = word + 1u32
+    if hi > range[1] { range[1] = hi }
+    1u32
+}
+
 /// Drain dirty bits word by word, lowest bit first; clear touched words + range.
 /// `out` must have room for every cell id. Returns number of dirty ids written.
 @export("hem_flush")
@@ -123,6 +134,43 @@ pub fn lis(
     }
     let len: u32 = 0u32
     for j in 0..n_new {
+        let jj = j.to_u64()
+        let v = seq[jj]
+        if v >= 0i32 {
+            let lo: u32 = 0u32
+            let hi: u32 = len
+            while lo < hi {
+                let mid = (lo + hi) >> 1u32
+                let tv = seq[tails[mid.to_u64()].to_u64()]
+                if tv < v { lo = mid + 1u32 } else { hi = mid }
+            }
+            if lo > 0u32 { parent[jj] = tails[(lo - 1u32).to_u64()] }
+            tails[lo.to_u64()] = j.to_i32()
+            if lo == len { len += 1u32 }
+        }
+    }
+    if len > 0u32 {
+        let k = tails[(len - 1u32).to_u64()]
+        while k >= 0i32 {
+            keep[k.to_u64()] = 1u8
+            k = parent[k.to_u64()]
+        }
+    }
+    len
+}
+
+/// LIS over an already-mapped sequence of old positions (negative = new key),
+/// so callers can use arbitrary key types. Writes keep[] and returns LIS length.
+@export("hem_lis_seq")
+pub fn lis_seq(seq: [i32], mut tails: [i32], mut parent: [i32], mut keep: [u8]) -> u32 {
+    let n = seq.len().to_u32()
+    for j in 0..n {
+        let jj = j.to_u64()
+        keep[jj] = 0u8
+        parent[jj] = -1i32
+    }
+    let len: u32 = 0u32
+    for j in 0..n {
         let jj = j.to_u64()
         let v = seq[jj]
         if v >= 0i32 {
@@ -312,6 +360,36 @@ test "broadcast copies one value to a range" {
     assert got == 50u32
     assert outv[0u64] == 40u32
     assert outv[49u64] == 89u32
+}
+
+test "mark and lis_seq" {
+    let dirty = Vec.filled<u32>(4u64, 0u32)
+    let range = Vec.filled<u32>(2u64, 0u32)
+    range[0] = std.u32.MAX
+    let outv = Vec.filled<u32>(100u64, 0u32)
+    assert mark(mut dirty, mut range, 70u32) == 1u32
+    assert mark(mut dirty, mut range, 5u32) == 1u32
+    let got = flush(mut dirty, mut range, mut outv)
+    assert got == 2u32
+    assert outv[0u64] == 5u32
+    assert outv[1u64] == 70u32
+
+    let seq = Vec.filled<i32>(5u64, 0i32)
+    seq[0u64] = 0i32
+    seq[1u64] = 2i32
+    seq[2u64] = 1i32
+    seq[3u64] = -1i32
+    seq[4u64] = 3i32
+    let tails = Vec.filled<i32>(5u64, 0i32)
+    let parent = Vec.filled<i32>(5u64, 0i32)
+    let keep = Vec.filled<u8>(5u64, 0u8)
+    let len = lis_seq(seq, mut tails, mut parent, mut keep)
+    assert len == 3u32
+    assert keep[0u64] == 1u8
+    assert keep[1u64] == 0u8
+    assert keep[2u64] == 1u8
+    assert keep[3u64] == 0u8
+    assert keep[4u64] == 1u8
 }
 
 test "lis keeps the longest increasing subsequence" {

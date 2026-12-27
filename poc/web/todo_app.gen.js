@@ -1,0 +1,193 @@
+import { h, Fragment } from "./hem_dom.js";
+// HEM TodoMVC — compiled by poc/compiler/compile.mjs (JSX -> h + thunks).
+// Components run once; every dynamic text/attr/class is a fine-grained binding.
+import { initDOM, mount, For, Show, signal, computed, effect, batch } from './hem_dom.js';
+let ready = null;
+function ensureDOM() {
+  if (!ready) ready = initDOM('./hem.wasm');
+  return ready;
+}
+function TodoItem({
+  todo,
+  editing,
+  onToggle,
+  onDestroy,
+  onStartEdit,
+  onCommit,
+  onCancel,
+  onEditKey,
+  onInput
+}) {
+  let editInput = null;
+  effect(() => {
+    if (editing()) {
+      queueMicrotask(() => {
+        if (editInput && editInput.isConnected) {
+          editInput.focus();
+          if (editInput.select) editInput.select();
+        }
+      });
+    }
+  });
+  return h("li", {
+    "class": () => editing() ? 'editing' : todo.done() ? 'completed' : ''
+  }, h(Show, {
+    when: () => !editing()
+  }, () => [h("div", {
+    "class": "view"
+  }, h("input", {
+    "class": "toggle",
+    type: "checkbox",
+    checked: () => todo.done(),
+    onChange: onToggle
+  }), h("label", {
+    onDblClick: onStartEdit
+  }, () => todo.text()), h("button", {
+    "class": "destroy",
+    onClick: onDestroy
+  }))]), h(Show, {
+    when: () => editing()
+  }, () => [h("input", {
+    "class": "edit",
+    ref: el => {
+      editInput = el;
+    },
+    value: () => todo.text(),
+    onInput: e => onInput(e.target.value),
+    onBlur: onCommit,
+    onKeyDown: onEditKey
+  })]));
+}
+export function TodoApp({
+  initial = []
+}) {
+  const items = initial.map((t, i) => ({
+    id: t.id !== undefined ? t.id : i + 1,
+    text: signal(t.text || ''),
+    done: signal(!!t.done)
+  }));
+  let nextId = items.reduce((m, t) => Math.max(m, t.id), 0) + 1;
+  const todos = signal(items);
+  const filter = signal('all');
+  const newText = signal('');
+  const editingId = signal(null);
+  let editOriginal = '';
+  const visible = computed(() => {
+    const f = filter();
+    const list = todos();
+    if (f === 'active') return list.filter(t => !t.done());
+    if (f === 'completed') return list.filter(t => t.done());
+    return list;
+  });
+  const activeCount = computed(() => {
+    let n = 0;
+    for (const t of todos()) if (!t.done()) n++;
+    return n;
+  });
+  const completedCount = computed(() => todos().length - activeCount());
+  const allDone = computed(() => todos().length > 0 && todos().every(t => t.done()));
+  const itemsLabel = computed(() => activeCount() === 1 ? 'item left' : 'items left');
+  function addTodo() {
+    const text = newText().trim();
+    if (!text) return;
+    const item = {
+      id: nextId++,
+      text: signal(text),
+      done: signal(false)
+    };
+    batch(() => {
+      todos.set([...todos(), item]);
+      newText.set('');
+    });
+  }
+  function toggleAll() {
+    const target = !allDone();
+    batch(() => {
+      for (const t of todos()) t.done.set(target);
+    });
+  }
+  function destroy(todo) {
+    todos.set(todos().filter(t => t.id !== todo.id));
+    if (editingId() === todo.id) editingId.set(null);
+  }
+  function startEdit(todo) {
+    editOriginal = todo.text();
+    editingId.set(todo.id);
+  }
+  function commitEdit(todo) {
+    if (editingId() === todo.id) editingId.set(null);
+  }
+  function cancelEdit(todo) {
+    if (editingId() === todo.id) {
+      todo.text.set(editOriginal);
+      editingId.set(null);
+    }
+  }
+  function onEditKey(e, todo) {
+    if (e.key === 'Enter') commitEdit(todo);else if (e.key === 'Escape') cancelEdit(todo);
+  }
+  return h("section", {
+    "class": "todoapp"
+  }, h("header", {
+    "class": "header"
+  }, h("h1", null, "todos"), h("input", {
+    "class": "new-todo",
+    placeholder: "What needs to be done?",
+    value: () => newText(),
+    onInput: e => newText.set(e.target.value),
+    onKeyDown: e => {
+      if (e.key === 'Enter') addTodo();
+    }
+  })), h(Show, {
+    when: () => todos().length > 0
+  }, () => [h("section", {
+    "class": "main"
+  }, h("input", {
+    "class": "toggle-all",
+    type: "checkbox",
+    checked: () => allDone(),
+    onChange: toggleAll
+  }), h("ul", {
+    "class": "todo-list"
+  }, h(For, {
+    each: () => visible()
+  }, todo => h(TodoItem, {
+    todo: todo,
+    editing: () => editingId() === todo.id,
+    onToggle: () => todo.done.set(!todo.done()),
+    onDestroy: () => destroy(todo),
+    onStartEdit: () => startEdit(todo),
+    onCommit: () => commitEdit(todo),
+    onCancel: () => cancelEdit(todo),
+    onEditKey: e => onEditKey(e, todo),
+    onInput: v => todo.text.set(v)
+  })))), h("footer", {
+    "class": "footer"
+  }, h("span", {
+    "class": "todo-count"
+  }, h("strong", null, () => activeCount()), ' ', () => itemsLabel()), h("ul", {
+    "class": "filters"
+  }, h("li", null, h("a", {
+    "class": () => filter() === 'all' ? 'selected' : '',
+    onClick: () => filter.set('all')
+  }, "All")), h("li", null, h("a", {
+    "class": () => filter() === 'active' ? 'selected' : '',
+    onClick: () => filter.set('active')
+  }, "Active")), h("li", null, h("a", {
+    "class": () => filter() === 'completed' ? 'selected' : '',
+    onClick: () => filter.set('completed')
+  }, "Completed"))), h(Show, {
+    when: () => completedCount() > 0
+  }, () => [h("button", {
+    "class": "clear-completed",
+    onClick: () => todos.set(todos().filter(t => !t.done()))
+  }, "Clear completed")]))]));
+}
+export async function mountTodoApp(root, {
+  initial = []
+} = {}) {
+  await ensureDOM();
+  return mount(root, () => h(TodoApp, {
+    initial: initial
+  }));
+}

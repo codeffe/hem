@@ -87,6 +87,93 @@ Fairness caveats, stated plainly:
 
 ---
 
+## v2: compiled framework — JSX compiler + reactive graph + scheduler
+
+`poc/compiler/compile.mjs` (Babel AST pass) compiles JSX into direct DOM-building
+calls with fine-grained bindings. Components run **once**; dynamic children and DOM
+attributes become reactive thunks; `<For>` diffs keys through Blood `hem_lis_seq`;
+`<Show>` builds children lazily and toggles anchors; `<Ctx.Provider>` defers children
+into a context thunk.
+
+```jsx
+// source            compiled
+<span>{count()}</span>
+//  -> h("span", null, () => count())
+<tr class={active() ? "on" : ""}>
+//  -> h("tr", { class: () => active() ? "on" : "" })
+<For each={visible()}>{(t) => <Row item={t} />}</For>
+//  -> h(For, { each: () => visible() }, t => h(Row, { item: t }))
+```
+
+Runtime (`poc/web/hem_reactive.js`, `hem_dom.js`, `hem_jsx` via compiler):
+
+- **Reactive graph**: `signal`, `computed`, `effect`, push-pull invalidation,
+  dependency-version checks (computed that ends with the same value skips downstream
+  effects), ownership scopes with disposal, binding-id pooling.
+- **DOM bindings through Blood**: updates mark binding ids with `hem_mark`; a
+  coalesced `hem_flush` drains dirty ids and writes text/attrs/classes directly.
+  Initial values are written during construction; steady-state updates cross the
+  bitmap. Controlled text/checkbox inputs work via reactive `value`/`checked` +
+  native events.
+- **Scheduler**: synchronous `batch()` coalescing, automatic per-event batching,
+  `flushSync()`, microtask `startTransition()` / `deferred()` (yield-once; no
+  priority lanes or interruptible rendering). Effect queue drains once per batch,
+  then bindings flush once.
+- **Built-ins**: `For` (keyed LIS, add/remove/move, owner disposal), `Show` (lazy
+  children, single anchor), `createContext` / `useContext` / `<Ctx.Provider>`
+  (reactive when the context value is a signal/getter), `Fragment`.
+
+### Compiled TodoMVC vs React 19.3.1 TodoMVC
+
+Both apps use the same DOM structure and classes; 15 scripted DOM interactions
+(add, toggle, toggle-all, dblclick edit, commit, Escape cancel, filters, clear,
+delete, add-from-empty) produce **identical DOM snapshots** (`poc/test_todo.mjs`,
+`poc/evidence/todo/parity.txt`). One app per page load; median of 3 runs.
+HEM bundles to 12.4 KB raw / 4.95 KB gz (+ 4.58 KB gz wasm); React TodoMVC is
+227 KB raw / 71.0 KB gz.
+
+| TodoMVC op | n=3 HEM | n=3 React | speedup | n=1000 HEM | n=1000 React | speedup |
+|---|---:|---:|---:|---:|---:|---:|
+| mount | 0.10 ms | 0.10 ms | 1.0× | 5.10 ms | 3.50 ms | **0.69×** |
+| add todo | 35 µs | 100 µs | **2.86×** | 160 µs | 500 µs | **3.12×** |
+| toggle one | 12 µs | 68 µs | **5.67×** | 35 µs | 250 µs | **7.14×** |
+| toggle all | 115 µs | 360 µs | **3.13×** | 560 µs | 1.58 ms | **2.82×** |
+| filter switch | 348 µs | 304 µs | 0.87× | 1.70 ms | 1.45 ms | 0.85× |
+| edit commit | 340 µs | 300 µs | 0.88× | 1.42 ms | 1.06 ms | 0.75× |
+
+Honest read: compiled HEM wins state updates/events (2.8–7.1×) but **loses mount,
+filter and edit** by ~15–35%. Filter cycling removes/creates rows in `For` (each new
+row = `h` createElement + effects); React's fiber/JSX mount is leaner per row here.
+Mount and edit also choose `createElement`-per-node (no static template hoisting
+yet) and both apps pay browser focus/layout on edit.
+
+### Compiled data-grid vs React 19.3.1 (2,000 rows)
+
+Same DOM/buttons; HEM signals per row, `computed` total, `<For>` over a list signal
+with LIS reorder; React memo rows + immutable updates. 3-run medians, `totalOk` true;
+at 4× CPU throttle speedups were 3.1× / 6.9× / 9.4× / 5.2×.
+
+| op | HEM | React | speedup |
+|---|---:|---:|---:|
+| mount | 5.50 ms | 4.20 ms | 0.76× |
+| bulk +1 all | 0.55 ms | 1.50 ms | **2.73×** |
+| single row | 40 µs | 260 µs | **6.50×** |
+| reverse | 0.65 ms | 6.40 ms | **9.85×** |
+| shuffle | 0.80 ms | 4.25 ms | **5.31×** |
+
+HEM grid bundle: 10.2 KB raw / 4.18 KB gz (+ wasm) vs React 225 KB / 70.4 KB gz.
+
+### v2 limits
+
+- Compiler emits `h()` runtime calls; no static HTML template extraction/Solid-style
+  clone optimization yet. That is the main mount-cost gap.
+- No Suspense/lazy/`use()`, SSR/hydration, RSC/Server Functions, form actions,
+  `useOptimistic`/`useActionState`, class components, error-boundary UI, React
+  Compiler, DevTools. `startTransition`/`deferred` are microtask-yield approximations,
+  not priority lanes. See [`FEATURES.md`](FEATURES.md).
+
+---
+
 ## Layout
 
 ```
@@ -96,27 +183,37 @@ blood-ui/
 ├── vendor/blood/                    # Blood 0.0.25 macos-arm64 (verified sha256)
 └── poc/
     ├── blood-core/
-    │   ├── hem.blood                # kernels + native bench + Blood tests
+    │   ├── hem.blood                # kernels + native bench + 5 Blood tests
     │   ├── package.blood            # name "hem", ffi symbols ["hem_*"]
     │   ├── hem.wasm                 # built wasm32-unknown-unknown cdylib
     │   ├── hem_native               # native arm64 binary (benchmark driver)
     │   └── test_core.mjs            # assert-based wasm ABI/semantics check
+    ├── compiler/
+    │   ├── compile.mjs              # JSX -> h() + reactive thunks compiler
+    │   ├── package.json, bun.lock
     ├── web/
-    │   ├── index.html, style.css
-    │   ├── features.html            # feature-map benchmark page
-    │   ├── hem.js                   # host runtime over hem.wasm
-    │   ├── hem_panel.js             # template clone mount + DOM writes + LIS moves
-    │   ├── react_panel.jsx          # React 19 baselines + feature panels
-    │   ├── react_bundle.js          # bun build, production define
-    │   ├── derive.js, features_hem.js, features.js
-    │   ├── bench.js, app.js
-    │   └── hem.wasm
+    │   ├── index.html, features.html, todo.html, todo_bench.html, grid_bench.html
+    │   ├── hem.js                   # host runtime over hem.wasm (cells, LIS, mark)
+    │   ├── hem_reactive.js          # signal/computed/effect/batch/owners/transition
+    │   ├── hem_dom.js               # h(), Show, For, context, bindings via Blood
+    │   ├── todo_app.jsx -> todo_app.gen.js   # compiled HEM TodoMVC
+    │   ├── react_todo.jsx, todo_hem_entry.js, todo_seq_test.js, todo_bench.js
+    │   ├── grid_app.jsx -> grid_app.gen.js   # compiled data-grid app
+    │   ├── react_grid.jsx, grid_hem_entry.js, grid_bench.js
+    │   ├── ctx_test.jsx -> ctx_test.gen.js   # compiled Provider/useContext check
+    │   ├── hem_panel.js, react_panel.jsx, react_bundle.js
+    │   ├── derive.js, features_hem.js, features.js, bench.js, app.js
+    │   ├── *_bundle.js, hem.wasm, package.json, bun.lock
     ├── bench_node.mjs               # Node: Blood wasm core vs hand-written JS
     ├── run_chrome.mjs               # CDP driver: run ?bench=1 (base suite)
     ├── run_features_chrome.mjs      # CDP driver: run feature suite
-    ├── test_demo.mjs                # CDP: counter + demo buttons + HEM/React parity
+    ├── run_todo_bench.mjs           # CDP: TodoMVC interaction bench
+    ├── run_grid_bench.mjs           # CDP: compiled grid bench
+    ├── test_demo.mjs, test_todo.mjs, test_reactive.mjs
     └── evidence/
         ├── verify/*.json            # 12-run matrix (arm64/x86, throttle, sizes)
+        ├── todo/*.json, todo/parity.txt   # compiled TodoMVC vs React
+        ├── grid/*.json              # compiled data-grid vs React
         ├── bench_react_*.json, demo_check.json
         ├── native_bench.txt, bench_node.txt
         ├── asm_hem_flush.txt, asm_hem_set.txt, asm_hem_lis.txt, asm_internal_bump.txt
@@ -142,6 +239,10 @@ buffers in wasm linear memory (no allocation on the hot path):
    - `hem_broadcast(values, dirty, range, src, dst_base, count)`: copy one source
      value into a contiguous run of bound cells and mark the range dirty
      (multi-subscriber / context fan-out in one call).
+   - `hem_mark(dirty, range, id)`: mark one binding id dirty without a value (the v2
+     runtime keeps arbitrary text/attr values in JS and uses Blood for the bitmap);
+     `hem_lis_seq(seq, tails, parent, keep)` runs the same LIS over old-position
+     sequences so `<For>` supports arbitrary key types.
 2. **Flush** — `hem_flush(dirty, range, out)` walks only words in `[lo, hi)`.
    Nonzero word: clear it, then emit each set bit low-to-high using
    `w.trailing_zeros()` and `w &= w - 1`; return count. JS loops `out[0..n)` and
@@ -290,7 +391,7 @@ from the architecture: no VDOM, no re-render, bitmap coalescing, LIS moves.
 - Build commands: `blood build hem --release --target wasm32-unknown-unknown --emit
   cdylib -o hem.wasm`; native: `BLOOD_CPU=native blood build hem.main --release
   --opt 3 -o hem_native`.
-- `blood test` ran 4 tests. `blood profile hem.main --release --asm --fn hem_flush`
+- `blood test` ran 5 tests. `blood profile hem.main --release --asm --fn hem_flush`
   produced source-interleaved assembly; `--static` produced the trap/size census.
   `--mca` needs llvm-mca which was not installed.
 - Language notes: `let` is mutable by default; `.trailing_zeros()` maps to an
@@ -362,13 +463,25 @@ BLOOD_CPU=native blood build hem.main --release --opt 3 -o hem_native
 node test_core.mjs                # wasm ABI assert check
 ```
 
-Rebuild React baseline:
+Rebuild React baseline and compiled HEM apps:
 
 ```sh
 cd ~/blood-ui/poc/web
 bun install
 bun build react_panel.jsx --minify --format=iife \
   --define 'process.env.NODE_ENV="production"' --outfile=react_bundle.js
+bun build react_todo.jsx --minify --format=iife \
+  --define 'process.env.NODE_ENV="production"' --outfile=todo_react_bundle.js
+bun build react_grid.jsx --minify --format=iife \
+  --define 'process.env.NODE_ENV="production"' --outfile=grid_react_bundle.js
+cd ../compiler && bun install
+node compile.mjs ../web/todo_app.jsx ../web/todo_app.gen.js
+node compile.mjs ../web/grid_app.jsx ../web/grid_app.gen.js
+node compile.mjs ../web/ctx_test.jsx ../web/ctx_test.gen.js
+cd ../web
+bun build todo_hem_entry.js --minify --format=iife --outfile todo_hem_bundle.js
+bun build grid_hem_entry.js --minify --format=iife --outfile grid_hem_bundle.js
+bun build ctx_entry.js --minify --format=iife --outfile ctx_hem_bundle.js
 ```
 
 ---
@@ -390,9 +503,11 @@ Full API-by-API status is in [`FEATURES.md`](FEATURES.md). Headline gaps:
 - **Checked slices.** Removing bounds checks (raw `MutPtr` exports, or a single state
   struct pointer) and specializing same-key LIS as a permutation pass are the
   obvious core wins left on the table (~2–10 ns/item on LIS, ~5 ns on sparse set).
-- **No compiler / template precompilation.** Templates are static `<template>` +
-  hand-wired bindings. Solid/Svelte-style compile-time binding generation would be
-  the next layer for DX.
+- **Compiler exists but emits runtime DOM calls.** `poc/compiler/compile.mjs` does
+  JSX -> `h()` + reactive thunks, lazy `<Show>`, keyed `<For>` via Blood LIS. No
+  Solid-style static template extraction/cloning yet; that is why compiled mount is
+  ~0.7× React on large lists while updates are 2.7–9.9× faster. Also no JSX spread
+  children, class components, Suspense/SSR/RSC/forms-actions.
 - **No layout/paint measurement.** Browser numbers are DOM mutation time only.
 - **Hardware verification scope.** 12 runs cover arm64 vs x86_64 Rosetta, 4×/8× CPU
   throttling and 1k–10k rows, all faster; no second physical machine or non-Chromium

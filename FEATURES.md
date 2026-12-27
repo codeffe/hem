@@ -9,6 +9,12 @@ suite, 3 fresh-run medians (ranges in parentheses). Raw data:
 Legend: ✅ mapped + measured · ◐ mapped, no separate timing (same primitive path or
 zero runtime) · ◑ partial/sync-only · ✗ not in POC.
 
+> **v2 update (see bottom):** JSX compiler, reactive graph (signal/computed/effect/
+> owners), `<For>`/`<Show>`/context, controlled text/checkbox inputs and microtask
+> `startTransition`/`deferred` now exist and were ported to TodoMVC + a compiled
+> data-grid. Rows below are updated; compiled-app numbers are in "v2 compiled
+> framework" at the end.
+
 ## Measured feature speedups (arm64 native, 10k base rows)
 
 | React feature | HEM mechanism | workload | HEM | React 19.3.1 | speedup |
@@ -50,8 +56,8 @@ Notes that keep the table honest:
 
 | React feature | HEM status | Notes |
 |---|---|---|
-| JSX / `createElement` / `cloneElement` / `Children` | ✗ | No JSX compiler; templates (`<template>`) + mount functions |
-| Function components, props, children | ✅/◐ | Components are mount functions run once; props become cells/attrs; mount + bulk measured |
+| JSX / `createElement` / `cloneElement` / `Children` | ✅/◑ | `poc/compiler/compile.mjs` compiles JSX subset -> `h()` + reactive thunks; no `cloneElement`/`Children` API; no spread children |
+| Function components, props, children | ✅/◐ | Compiled components run once; props become cells/attrs/thunks; hand-wired mount 1.7×, compiled app mount 0.69–0.76× on large lists |
 | Fragments / conditional rendering | ◐ | No VDOM; template fragments/conditional DOM branches; no separate timing |
 | Class components / lifecycles | ✗ | Functions + setup/teardown only |
 | `memo` / `PureComponent` | ◐ | Unnecessary with direct bindings; React baselines use `memo` rows; bulk/attr measured |
@@ -70,16 +76,16 @@ Notes that keep the table honest:
 |---|---|---|
 | `useState` | ✅ | Flat f64 cells; single/bulk measured |
 | `useReducer` | ◐ | Same cell write path + JS reducer function; same speed class as `useState` |
-| `useMemo` | ✅ | JS-computed derived cell; measured 13× on tiny component |
+| `useMemo` | ✅ | Computed node; JS-computed derived cell measured 13× on tiny component |
 | `useCallback` | ◐ | Setup runs once; stable functions by construction, no hook slot array |
-| `useRef`, ref-as-prop, `forwardRef`, `useImperativeHandle` | ◐ | Direct DOM refs / closure variables; no per-render hook cost |
-| `useContext` / `Context.Provider` / `<Context>` | ✅ | `hem_broadcast` fan-out; measured 11.9× on 2k consumers |
-| `useEffect` | ◑ | Post-flush callback point exists (manual); no automatic passive-effect scheduler |
-| `useLayoutEffect` | ✅ | Synchronous post-flush callback; measured 8.6× on 1k rows |
+| `useRef`, ref-as-prop, `forwardRef`, `useImperativeHandle` | ◐ | Direct DOM refs / closure variables; ref callback supported; no hook slot array |
+| `useContext` / `Context.Provider` / `<Context>` | ✅ | Compiled `<Ctx.Provider>` + `useContext` (reactive signal value verified in `ctx_test.jsx`); hand fan-out 11.9× on 2k consumers |
+| `useEffect` | ◑ | Reactive `effect()` with cleanup + owner disposal; no separate passive-effect phase |
+| `useLayoutEffect` | ✅ | Synchronous post-flush reactive effect; measured 8.6× on 1k rows |
 | `useInsertionEffect` | ✗ | Not implemented |
-| `useId` | ◐ | Static/template ids, no hydration matching needed yet |
+| `useId` | ◐ | Static ids, no hydration matching needed yet |
 | `useSyncExternalStore` | ◐ | HEM already is an external store; React's external-store path used as best-case baseline (10,411× slower for 1 of 10k cells) |
-| `useTransition`, `startTransition`, `useDeferredValue` | ✗ | No concurrent scheduling / priority lanes |
+| `useTransition`, `startTransition`, `useDeferredValue` | ◑ | `startTransition`/`deferred` microtask yield (batch once, one microtask lag); no priority lanes, cancellation or interruptible render |
 | `useActionState`, `useOptimistic`, `useFormStatus`, form Actions | ✗ | Not implemented |
 | `useDebugValue`, `useEffectEvent`, `cacheSignal` | ✗ | Not implemented |
 
@@ -87,10 +93,10 @@ Notes that keep the table honest:
 
 | React feature | HEM status | Notes |
 |---|---|---|
-| Keyed list reorder | ✅ | LIS keep bits + `insertBefore`; reverse 133×, shuffle 40.7× |
-| Keyed list add/remove | ✅ | Dynamic LIS + create/insert/remove; 2.5× (DOM creation bound) |
-| Synthetic event system (`onClick`, `onChange`, …) | ◑ | Native listeners only; click measured 5.6× |
-| Controlled inputs / forms / select / textarea | ✗ | Not implemented |
+| Keyed list reorder | ✅ | Hand POC LIS 133×/40.7×; compiled `<For>` grid 9.85×/5.31× (TodoMVC filter still 0.85× because rows are recreated) |
+| Keyed list add/remove | ✅ | Dynamic LIS + create/insert/remove; hand POC 2.5×; compiled TodoMVC add todo 2.86–3.12× |
+| Synthetic event system (`onClick`, `onChange`, …) | ◑ | Native listeners + automatic per-event batching; click 5.6×; TodoMVC toggle 5.7–7.1×, toggle-all 2.8–3.1× |
+| Controlled inputs / forms / select / textarea | ◑ | Text `<input>` + checkbox controlled via reactive `value`/`checked` + native `input`/`keydown`/`change` (TodoMVC new-todo + edit + toggle); `<select>`/radio/`<form action>`/actions not implemented |
 | `className`, `style`, attributes, ARIA, `data-*` | ◐ | Direct DOM writes; `className` bulk measured 10.4×; style/ARIA share the path |
 | SVG | ◐ | Same DOM binding path; not benchmarked |
 | `dangerouslySetInnerHTML` | ✗ | Not implemented |
@@ -180,3 +186,45 @@ What this does and does not prove:
   in `README.md` and `poc/evidence/native_bench.txt`.
 - Browser timings cover synchronous DOM mutation only; no layout/paint, offscreen
   containers, single tab, headless Chrome.
+
+## v2 compiled framework results
+
+Compiler + reactive graph + DOM runtime (`poc/compiler/compile.mjs`,
+`poc/web/hem_reactive.js`, `poc/web/hem_dom.js`). Compiled apps:
+`todo_app.jsx -> todo_app.gen.js` (TodoMVC) and `grid_app.jsx -> grid_app.gen.js`
+(data-grid). Tests: `node test_reactive.mjs` (graph/batch/owners/deferred),
+`node test_todo.mjs` (15 interaction steps, HEM vs React DOM parity OK),
+`ctx_test.jsx` compiled Provider/useContext reactive check (light->dark->light).
+Evidence: `poc/evidence/todo/*.json`, `poc/evidence/grid/*.json`.
+
+### Compiled TodoMVC (same DOM, 3-run medians; 1 app per page)
+
+| op | n=3 HEM | n=3 React | speedup | n=1000 HEM | n=1000 React | speedup |
+|---|---:|---:|---:|---:|---:|---:|
+| mount | 0.10 ms | 0.10 ms | 1.00× | 5.10 ms | 3.50 ms | 0.69× |
+| add todo | 35 µs | 100 µs | 2.86× | 160 µs | 500 µs | 3.12× |
+| toggle one | 12 µs | 68 µs | 5.67× | 35 µs | 250 µs | 7.14× |
+| toggle all | 115 µs | 360 µs | 3.13× | 560 µs | 1.58 ms | 2.82× |
+| filter switch | 348 µs | 304 µs | 0.87× | 1.70 ms | 1.45 ms | 0.85× |
+| edit commit | 340 µs | 300 µs | 0.88× | 1.42 ms | 1.06 ms | 0.75× |
+
+Mount/filter/edit losses are real: runtime `createElement`-per-node, per-row
+effects/anchors, and `For` destroying/recreating filtered rows. State updates win.
+
+### Compiled data-grid (2,000 rows, 3-run medians, totalOk true, 4× throttle in parens)
+
+| op | HEM | React | speedup |
+|---|---:|---:|---:|
+| mount | 5.50 ms | 4.20 ms | 0.76× |
+| bulk +1 all | 0.55 ms | 1.50 ms | 2.73× (3.11× @4×) |
+| single row | 40 µs | 260 µs | 6.50× (6.93× @4×) |
+| reverse | 0.65 ms | 6.40 ms | 9.85× (9.38× @4×) |
+| shuffle | 0.80 ms | 4.25 ms | 5.31× (5.23× @4×) |
+
+### Still not implemented after v2
+
+Suspense, `lazy`, `use()`, `<Activity>`, SSR/hydration/streaming, RSC/Server
+Functions/Flight, form actions (`useActionState`/`useOptimistic`/`useFormStatus`),
+class components, error-boundary fallback UI, document metadata/preload, React
+Compiler, DevTools/Profiler/`act`, `<select>`/radio/`<form>` controlled semantics,
+static template hoisting (mount gap), priority-lane concurrent rendering.

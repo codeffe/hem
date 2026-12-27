@@ -35,6 +35,7 @@ export async function loadHem(wasmUrl, { signals, keys = 0 }) {
   const out = new Uint32Array(buf, outP, signals);
   const keysA = new Int32Array(buf, keysAP, keys);
   const keysB = new Int32Array(buf, keysBP, keys);
+  const seqView = new Int32Array(buf, seqP, keys);
   const keep = new Uint8Array(buf, keepP, keys);
   new Int32Array(buf, oldPosP, keys).fill(-1);
   range[0] = 0xffffffff;
@@ -61,6 +62,10 @@ export async function loadHem(wasmUrl, { signals, keys = 0 }) {
   function flush() {
     return e.hem_flush(dirtyP, w, rangeP, 2, outP, cap);
   }
+  // Runtime bindings: mark one binding id dirty; values live in JS.
+  function mark(id) {
+    return e.hem_mark(dirtyP, w, rangeP, 2, id >>> 0);
+  }
 
   // --- keyed list ---
   // Copies `order` (newKeys[0..newN]) into the new-key slot and runs LIS in wasm.
@@ -78,12 +83,17 @@ export async function loadHem(wasmUrl, { signals, keys = 0 }) {
     oldView.set(order.length === n ? order : order.subarray(0, n));
   }
   function keyAt(j) { return newView[j]; }
+  // Generic keyed LIS: caller maps keys to old positions (negative = new key).
+  function lisSeq(seq, n) {
+    seqView.set(seq.length === n ? seq : seq.subarray(0, n));
+    return e.hem_lis_seq(seqP, n >>> 0, tailsP, n >>> 0, parentP, n >>> 0, keepP, n >>> 0);
+  }
 
   return {
     exports: e,
     memory: e.memory,
     values, dirty, range, out, keep,
-    set, bump, broadcast, flush, diffOrder, commitOrder, setOldOrder, keyAt,
+    set, bump, broadcast, flush, mark, diffOrder, commitOrder, setOldOrder, keyAt, lisSeq,
     capSignals: signals, capKeys: keys,
   };
 }
